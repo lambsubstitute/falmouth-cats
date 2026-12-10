@@ -1,6 +1,6 @@
 // Cartoon cats, one look per kind from cats-data.js. Each kind's shapes are
-// built once and shared. A cat is five meshes: body, head, tail, front legs and
-// back legs, so it can walk, sit, look about and curl up asleep. Faces +z.
+// built once and shared. A cat is seven meshes: body, head, tail and four legs,
+// so it can walk, sit, look about and curl up asleep. Faces +z.
 import * as THREE from 'three';
 import { Merger, VC } from './merge.js';
 import { KIND } from './cats-data.js';
@@ -28,7 +28,7 @@ function parts(kindId) {
   const base = k.base, alt = k.alt, fl = k.fluff || 1;
   const pointsCol = k.pattern === 'points' ? alt : base;
   const belly = k.pattern === 'tuxedo' ? alt : k.pattern === 'points' ? pale(base, 0.3) : pale(base, 0.25);
-  const body = new Merger(), head = new Merger(), tail = new Merger(), front = new Merger(), back = new Merger();
+  const body = new Merger(), head = new Merger(), tail = new Merger(), leg = new Merger();
 
   // ---------- body (origin at the ground, cat centre) ----------
   body.sph(1, base, 0, 0.42, 0, 0.2 * fl, 0.2 * fl, 0.36, 16, 12);
@@ -59,10 +59,9 @@ function parts(kindId) {
 
   // ---------- legs ----------
   const legCol = k.pattern === 'tuxedo' ? alt : pointsCol;
-  for (const [M, z] of [[front, 0.0], [back, 0.0]]) for (const sx of [-1, 1]) {
-    M.cyl(0.055, 0.06, 0.4, pointsCol === base ? base : alt, sx * 0.11, -0.38, z, 8);
-    M.sph(0.07, legCol, sx * 0.11, -0.37, z + 0.03, 1, 0.6, 1.3, 8, 6);
-  }
+  // one leg, pivoting at the hip; each cat has four copies so they can step one at a time
+  leg.cyl(0.055, 0.06, 0.4, pointsCol === base ? base : alt, 0, -0.38, 0, 8);
+  leg.sph(0.07, legCol, 0, -0.37, 0.03, 1, 0.6, 1.3, 8, 6);
 
   // ---------- head (origin at the neck) ----------
   const ear = k.ears || 1, eyeY = 0.11, H = (fn) => fn(head);
@@ -137,7 +136,7 @@ function parts(kindId) {
   tail.sph(tailR * 0.95, tipC, 0, 0.5, -0.12, 1, 1, 1, 8, 6);
   if (k.pattern === 'stripes') for (const t of [[0, 0.1, -0.12], [0, 0.26, -0.19], [0, 0.4, -0.18]]) tail.add(new THREE.TorusGeometry(tailR * 1.02, 0.012, 4, 10).toNonIndexed(), alt, ...t, [PI / 2 + 0.6, 0, 0]);
 
-  const out = { body: body.geometry(), head: head.geometry(), tail: tail.geometry(), front: front.geometry(), back: back.geometry(), size: k.size || 1 };
+  const out = { body: body.geometry(), head: head.geometry(), tail: tail.geometry(), leg: leg.geometry(), size: k.size || 1 };
   cache.set(kindId, out);
   return out;
 }
@@ -173,14 +172,17 @@ export function makeCat(kindId, seed = Math.random()) {
   const body = mk(P.body, rig, 0, 0, 0);
   const head = mk(P.head, body, 0, 0.58, 0.28);
   const tail = mk(P.tail, body, 0, 0.5, -0.32);
-  const front = mk(P.front, body, 0, 0.38, 0.22);
-  const back = mk(P.back, body, 0, 0.38, -0.22);
+  // legs: left front, right front, left back, right back
+  const legs = [[-1, 0.22], [1, 0.22], [-1, -0.22], [1, -0.22]].map(([sx, z]) => mk(P.leg, body, sx * 0.11, 0.38, z));
+  // A walk steps one foot at a time (left back, left front, right back, right front);
+  // faster, it becomes a trot, with diagonal pairs together.
+  const WALK = [0.25, 0.75, 0, 0.5], TROT = [0, 0.5, 0.5, 0];
   const special = KIND[kindId].rarity !== 'common' && KIND[kindId].rarity !== 'uncommon';
   const mark = marker(special);
   mark.position.y = 1.55 * P.size;
   root.add(mark);
 
-  let t = seed * 100, mode = 'sit', look = 0, lookT = 0;
+  let t = seed * 100, mode = 'sit', look = 0, lookT = 0, gait = seed;
   // Idle cats pick a mood from their seed: sitting, curled up asleep, or standing about.
   const mood = seed < 0.4 ? 'sit' : seed < 0.65 ? 'sleep' : 'stand';
   const zzz = mood === 'sleep' ? new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.02, 4, 8), glow('#ffffff')) : null;
@@ -195,11 +197,19 @@ export function makeCat(kindId, seed = Math.random()) {
       const walking = speed > 0.3;
       mode = walking ? 'walk' : free ? mood : 'sit';
       const k = 1 - Math.exp(-dt * 10);
-      let bodyPitch = 0, bodyY = 0, fr = 0, bk = 0, hy = 0, hx = 0, tailSway = Math.sin(t * 1.6) * 0.35;
+      let bodyPitch = 0, bodyY = 0, fr = 0, bk = 0, hy = 0, hx = 0, tailSway = Math.sin(t * 1.6) * 0.35, stride = null;
       if (mode === 'walk') {
-        const s = t * Math.min(16, 5 + speed * 1.4);
-        fr = Math.sin(s) * 0.7; bk = -Math.sin(s) * 0.7; bodyY = Math.abs(Math.sin(s)) * 0.05;
-        tailSway = Math.sin(s * 0.5) * 0.25;
+        gait += dt * Math.min(2.6, 0.9 + speed * 0.3);           // strides per second
+        const trot = Math.min(1, Math.max(0, (speed - 2.2) / 1.5)), amp = 0.45 + trot * 0.2;
+        stride = legs.map((_, i) => {
+          const ph = (((gait + WALK[i] * (1 - trot) + TROT[i] * trot) % 1) + 1) % 1;
+          // forward swing in the first 35% of the cycle (foot lifted), then a slow push back on the ground
+          // (positive rotation.x swings the foot backwards)
+          const sw = ph < 0.35 ? -Math.cos(ph / 0.35 * Math.PI) : Math.cos((ph - 0.35) / 0.65 * Math.PI);
+          return { a: -sw * amp, lift: ph < 0.35 ? Math.sin(ph / 0.35 * Math.PI) * 0.05 : 0 };
+        });
+        bodyY = Math.abs(Math.sin(gait * Math.PI * 2)) * (0.015 + trot * 0.03);
+        tailSway = Math.sin(gait * Math.PI) * 0.25;
       } else if (mode === 'sit') {
         bodyPitch = -0.55; bodyY = -0.06; bk = -1.25; fr = 0.15;
         lookT -= dt; if (lookT < 0) { lookT = 1.5 + Math.random() * 3; look = (Math.random() - 0.5) * 1.4; }
@@ -212,8 +222,11 @@ export function makeCat(kindId, seed = Math.random()) {
       }
       body.rotation.x += (bodyPitch - body.rotation.x) * k;
       body.position.y += (bodyY - body.position.y) * k;
-      front.rotation.x += (fr - front.rotation.x) * k;
-      back.rotation.x += (bk - back.rotation.x) * k;
+      legs.forEach((l, i) => {
+        const want = stride ? stride[i].a : i < 2 ? fr : bk, kk = stride ? 1 - Math.exp(-dt * 30) : k;
+        l.rotation.x += (want - l.rotation.x) * kk;
+        l.position.y += ((stride ? 0.38 + stride[i].lift : 0.38) - l.position.y) * kk;
+      });
       head.rotation.y += (hy - head.rotation.y) * k * 0.5;
       head.rotation.x += (hx - head.rotation.x) * k * 0.5;
       tail.rotation.z = tailSway;
