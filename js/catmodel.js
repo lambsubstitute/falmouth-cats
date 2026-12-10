@@ -1,5 +1,5 @@
 // Cartoon cats, one look per kind from cats-data.js. Each kind's shapes are
-// built once and shared. A cat is seven meshes: body, head, tail and four legs,
+// built once and shared. A cat is body, head, a four-piece tail and four legs,
 // so it can walk, sit, look about and curl up asleep. Faces +z.
 import * as THREE from 'three';
 import { Merger, VC } from './merge.js';
@@ -9,6 +9,9 @@ import { glow, canvasTex } from './kit.js';
 
 const cache = new Map();
 const PI = Math.PI;
+
+// the tail's resting curve: up and back from the rump, tip curling forward
+const TAIL_PTS = [[0, 0, 0], [0, 0.11, -0.12], [0, 0.25, -0.19], [0, 0.39, -0.19], [0, 0.5, -0.12]];
 
 function tubeGeo(points, r0, r1, seg = 14) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
@@ -28,7 +31,7 @@ function parts(kindId) {
   const base = k.base, alt = k.alt, fl = k.fluff || 1;
   const pointsCol = k.pattern === 'points' ? alt : base;
   const belly = k.pattern === 'tuxedo' ? alt : k.pattern === 'points' ? pale(base, 0.3) : pale(base, 0.25);
-  const body = new Merger(), head = new Merger(), tail = new Merger(), leg = new Merger();
+  const body = new Merger(), head = new Merger(), leg = new Merger();
 
   // ---------- body (origin at the ground, cat centre) ----------
   body.sph(1, base, 0, 0.42, 0, 0.2 * fl, 0.2 * fl, 0.36, 16, 12);
@@ -132,11 +135,19 @@ function parts(kindId) {
   // ---------- tail (origin at its root) ----------
   const tc = k.pattern === 'points' ? alt : base, tipC = k.pattern === 'tuxedo' ? base : k.pattern === 'stripes' ? alt : tc;
   const tailR = k.id === 'sphynx' ? 0.03 : 0.045 * fl;
-  tail.add(tubeGeo([[0, 0, 0], [0, 0.12, -0.14], [0, 0.34, -0.2], [0, 0.5, -0.12]], tailR, tailR * 0.8), tc);
-  tail.sph(tailR * 0.95, tipC, 0, 0.5, -0.12, 1, 1, 1, 8, 6);
-  if (k.pattern === 'stripes') for (const t of [[0, 0.1, -0.12], [0, 0.26, -0.19], [0, 0.4, -0.18]]) tail.add(new THREE.TorusGeometry(tailR * 1.02, 0.012, 4, 10).toNonIndexed(), alt, ...t, [PI / 2 + 0.6, 0, 0]);
+  // Four pieces, each hinged at the end of the one before, so the tail can bend in a wave.
+  const tails = [];
+  TAIL_PTS.slice(1).forEach((q, i) => {
+    const M = new Merger(), o = TAIL_PTS[i], d = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
+    const r0 = tailR * (1 - 0.06 * i), r1 = tailR * (1 - 0.06 * (i + 1));
+    M.add(tubeGeo([[0, 0, 0], d.map((v) => v * 0.5), d], r0, r1, 4), tc);
+    M.sph(r0 * 0.98, tc, 0, 0, 0, 1, 1, 1, 8, 6);                                    // joint, hides the gap when bent
+    if (i === TAIL_PTS.length - 2) M.sph(r1 * 0.98, tipC, ...d, 1, 1, 1, 8, 6);       // tip
+    if (k.pattern === 'stripes') M.add(new THREE.TorusGeometry(r0 * 1.02, 0.012, 4, 10).toNonIndexed(), alt, ...d.map((v) => v * 0.55), [Math.atan2(d[1], -d[2]) , 0, 0]);
+    tails.push(M.geometry());
+  });
 
-  const out = { body: body.geometry(), head: head.geometry(), tail: tail.geometry(), leg: leg.geometry(), size: k.size || 1 };
+  const out = { body: body.geometry(), head: head.geometry(), tails, leg: leg.geometry(), size: k.size || 1 };
   cache.set(kindId, out);
   return out;
 }
@@ -171,7 +182,13 @@ export function makeCat(kindId, seed = Math.random()) {
   const mk = (geo, parent, x, y, z) => { const m = new THREE.Mesh(geo, VC); m.castShadow = true; m.position.set(x, y, z); parent.add(m); return m; };
   const body = mk(P.body, rig, 0, 0, 0);
   const head = mk(P.head, body, 0, 0.58, 0.28);
-  const tail = mk(P.tail, body, 0, 0.5, -0.32);
+  // tail pieces chained root to tip
+  const tail = [];
+  P.tails.forEach((geo, i) => {
+    const o = TAIL_PTS[i], prev = TAIL_PTS[i - 1] || [0, 0, 0];
+    tail.push(mk(geo, i ? tail[i - 1] : body, i ? o[0] - prev[0] : 0, i ? o[1] - prev[1] : 0.5, i ? o[2] - prev[2] : -0.32));
+  });
+  let flick = 0, flickT = 2 + seed * 4;
   // legs: left front, right front, left back, right back
   const legs = [[-1, 0.22], [1, 0.22], [-1, -0.22], [1, -0.22]].map(([sx, z]) => mk(P.leg, body, sx * 0.11, 0.38, z));
   // A walk steps one foot at a time (left back, left front, right back, right front);
@@ -197,7 +214,9 @@ export function makeCat(kindId, seed = Math.random()) {
       const walking = speed > 0.3;
       mode = walking ? 'walk' : free ? mood : 'sit';
       const k = 1 - Math.exp(-dt * 10);
-      let bodyPitch = 0, bodyY = 0, fr = 0, bk = 0, hy = 0, hx = 0, tailSway = Math.sin(t * 1.6) * 0.35, stride = null;
+      let bodyPitch = 0, bodyY = 0, fr = 0, bk = 0, hy = 0, hx = 0, stride = null;
+      // tail: how far it sways, how fast, how upright, and how much the tip curls
+      let tAmp = 0.28, tSpeed = 1.3, tUp = 0, tCurl = 0.15, tBend = 0;
       if (mode === 'walk') {
         gait += dt * Math.min(2.6, 0.9 + speed * 0.3);           // strides per second
         const trot = Math.min(1, Math.max(0, (speed - 2.2) / 1.5)), amp = 0.45 + trot * 0.2;
@@ -209,13 +228,13 @@ export function makeCat(kindId, seed = Math.random()) {
           return { a: -sw * amp, lift: ph < 0.35 ? Math.sin(ph / 0.35 * Math.PI) * 0.05 : 0 };
         });
         bodyY = Math.abs(Math.sin(gait * Math.PI * 2)) * (0.015 + trot * 0.03);
-        tailSway = Math.sin(gait * Math.PI) * 0.25;
+        tAmp = 0.16; tSpeed = Math.PI * Math.min(2.6, 0.9 + speed * 0.3) * 0.5; tUp = -0.15; tCurl = 0.3;   // held up, gently bobbing
       } else if (mode === 'sit') {
-        bodyPitch = -0.55; bodyY = -0.06; bk = -1.25; fr = 0.15;
+        bodyPitch = -0.55; bodyY = -0.06; bk = -1.25; fr = 0.15; tUp = -0.7; tCurl = 0; tBend = 0.35; tAmp = 0.18; tSpeed = 0.9;   // tail lies on the ground, curving round
         lookT -= dt; if (lookT < 0) { lookT = 1.5 + Math.random() * 3; look = (Math.random() - 0.5) * 1.4; }
         hy = look; hx = 0.35;
       } else if (mode === 'sleep') {
-        bodyY = -0.26; bk = -1.4; fr = 1.4; hx = 0.55; hy = 0.5; tailSway = 0.9 + Math.sin(t) * 0.05;
+        bodyY = -0.26; bk = -1.4; fr = 1.4; hx = 0.55; hy = 0.5; tAmp = 0.04; tSpeed = 0.5; tUp = -1.35; tCurl = 0; tBend = 0.95;   // laid down and wrapped round the body, barely moving
       } else {
         lookT -= dt; if (lookT < 0) { lookT = 1 + Math.random() * 2.5; look = (Math.random() - 0.5) * 1.6; }
         hy = look;
@@ -229,7 +248,17 @@ export function makeCat(kindId, seed = Math.random()) {
       });
       head.rotation.y += (hy - head.rotation.y) * k * 0.5;
       head.rotation.x += (hx - head.rotation.x) * k * 0.5;
-      tail.rotation.z = tailSway;
+      // A wave runs from root to tip: each piece swings a little later and a little further
+      // than the one before. Now and then the tip gives a quick flick.
+      flickT -= dt;
+      if (flickT < 0) { flickT = 2.5 + Math.random() * 5; if (mode !== 'sleep') flick = 1; }
+      flick = Math.max(0, flick - dt * 2.2);
+      const fk = Math.sin(flick * Math.PI) * (mode === 'walk' ? 0.3 : 0.6);
+      tail.forEach((seg, i) => {
+        const w = t * tSpeed - i * 0.75, gain = 0.55 + i * 0.3;
+        seg.rotation.z += (tBend + Math.sin(w) * tAmp * gain + (i >= 2 ? fk * (i - 1) * 0.5 : 0) - seg.rotation.z) * Math.min(1, dt * 12);
+        seg.rotation.x += ((i === 0 ? tUp : 0) + (i === 3 ? tCurl : i === 2 ? tCurl * 0.4 : 0) + Math.sin(w * 0.5 + 1) * 0.05 - seg.rotation.x) * Math.min(1, dt * 6);
+      });
       if (mode === 'sleep') { body.scale.y = 1 + Math.sin(t * 1.8) * 0.03; }
       else body.scale.y = 1;
       if (zzz) { zzz.visible = free && mode === 'sleep'; zzz.position.y = 0.6 + ((t * 0.3) % 1) * 0.6; zzz.material.opacity = 1; }
