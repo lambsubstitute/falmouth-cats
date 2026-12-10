@@ -420,34 +420,70 @@ function farShores() {
 const BUNT = new THREE.ConeGeometry(0.2, 0.42, 3).rotateX(Math.PI).translate(0, -0.21, 0).scale(1, 1, 0.3).toNonIndexed();
 const BUNT_C = ['#ff4f8b', '#ffd23f', '#3fd2ff', '#5fe36b', '#ffffff', '#c04fe0'];
 function christmasLights(scene, MAP, g) {
-  const wires = new Merger(), bulbs = [];
-  for (const r of MAP.roads) {
-    if (!LIGHT_STREETS.includes(r.name)) continue;
-    const pts = r.n.map((i) => MAP.nodes[i]), L = pathLength(pts);
-    for (let s = 3; s < L - 3; s += 7) {
-      const a = along(pts, s), b = along(pts, s + 3.5), al = Math.hypot(a.dx, a.dz) || 1, bl = Math.hypot(b.dx, b.dz) || 1;
-      const half = r.w / 2 + 1.4;
-      const P = [a.x - (a.dz / al) * half, a.z + (a.dx / al) * half], Q = [b.x + (b.dz / bl) * half, b.z - (b.dx / bl) * half];
-      const y0 = g.groundAt(P[0], P[1]) + 6, y1 = g.groundAt(Q[0], Q[1]) + 6;
-      const pts3 = [];
-      for (let i = 0; i <= 10; i++) {
-        const t = i / 10;
-        pts3.push([P[0] + (Q[0] - P[0]) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 0.9, P[1] + (Q[1] - P[1]) * t]);
-      }
-      for (let i = 1; i < pts3.length; i++) wires.rod(pts3[i - 1], pts3[i], 0.025, '#2a2a30');
-      for (let i = 1; i < pts3.length; i++) bulbs.push(pts3[i]);
-      // bunting halfway along to the next string of lights
-      const c0 = along(pts, s + 3.5), c1 = along(pts, Math.min(L, s + 5)), cl = Math.hypot(c0.dx, c0.dz) || 1;
-      const B0 = [c0.x - (c0.dz / cl) * half, c0.z + (c0.dx / cl) * half], B1 = [c1.x + (c0.dz / cl) * half, c1.z - (c0.dx / cl) * half];
-      const yb0 = g.groundAt(B0[0], B0[1]) + 5.3, yb1 = g.groundAt(B1[0], B1[1]) + 5.3;
-      let prev = null;
-      for (let i = 0; i <= 12; i++) {
-        const t = i / 12, p = [B0[0] + (B1[0] - B0[0]) * t, yb0 + (yb1 - yb0) * t - Math.sin(t * Math.PI) * 0.7, B0[1] + (B1[1] - B0[1]) * t];
-        if (prev) wires.rod(prev, p, 0.02, '#f4f1e8');
-        if (i && i < 12) wires.add(BUNT, BUNT_C[i % BUNT_C.length], p[0], p[1] - 0.02, p[2], [0, Math.atan2(B1[0] - B0[0], B1[1] - B0[1]) + Math.PI / 2, 0]);
-        prev = p;
+  const wires = new Merger(), bulbs = [], posts = [];
+  const solid = (x, z) => { const k = g.idx(x, z); return k >= 0 && g.blocked[k] === 1; };
+  const ground = (x, z) => { const k = g.idx(x, z); return k >= 0 && g.type[k] !== T.SEA && g.type[k] !== T.POND; };
+  // Where does a string end? Look outwards from the kerb for a building wall within a few
+  // metres and tie it there; otherwise stand a post on the pavement (shared with a nearby
+  // string if there is one). Over water, or with nothing to stand on, there is no string.
+  const anchor = (x, z, nx, nz, h) => {
+    for (let d = 0; d <= 7; d += 0.25) {
+      const wx = x + nx * d, wz = z + nz * d;
+      if (solid(wx, wz)) {
+        const ax = wx - nx * 0.15, az = wz - nz * 0.15, y = g.groundAt(ax, az) + h;
+        wires.box(0.12, 0.12, 0.12, '#2a2a30', ax, y - 0.06, az);                  // bracket on the wall
+        return [ax, y, az];
       }
     }
+    if (!ground(x, z) || solid(x, z)) return null;
+    let p = posts.find((q) => Math.hypot(q[0] - x, q[1] - z) < 1.6);
+    if (!p) { p = [x, z]; posts.push(p); }
+    return [p[0], g.groundAt(p[0], p[1]) + h, p[1]];
+  };
+  // a string from one side of the street to the other; null if it would pass through something
+  const span = (a, na, b, nb, h) => {
+    const A = anchor(a[0], a[1], na[0], na[1], h), B = anchor(b[0], b[1], nb[0], nb[1], h);
+    if (!A || !B) return null;
+    return check(A, B);
+  };
+  const check = (A, B) => {
+    const L = Math.hypot(B[0] - A[0], B[2] - A[2]);
+    if (L < 4 || L > 26) return null;
+    for (let t = 0.15; t <= 0.85; t += 0.05) if (solid(A[0] + (B[0] - A[0]) * t, A[2] + (B[2] - A[2]) * t)) return null;
+    return [A, B];
+  };
+  for (const r of MAP.roads) {
+    if (!LIGHT_STREETS.includes(r.name)) continue;
+    const pts = r.n.map((i) => MAP.nodes[i]), L = pathLength(pts), half = r.w / 2 + 1.4;
+    for (let s = 3; s < L - 3; s += 10) {
+      const a = along(pts, s), b = along(pts, s + 3.5), al = Math.hypot(a.dx, a.dz) || 1, bl = Math.hypot(b.dx, b.dz) || 1;
+      const na = [-a.dz / al, a.dx / al], nb = [b.dz / bl, -b.dx / bl];
+      const lights = span([a.x + na[0] * half, a.z + na[1] * half], na, [b.x + nb[0] * half, b.z + nb[1] * half], nb, 6);
+      if (lights) {
+        const [A, B] = lights, pts3 = [];
+        for (let i = 0; i <= 10; i++) { const t = i / 10; pts3.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t - Math.sin(t * Math.PI) * 0.9, A[2] + (B[2] - A[2]) * t]); }
+        for (let i = 1; i < pts3.length; i++) wires.rod(pts3[i - 1], pts3[i], 0.025, '#2a2a30');
+        for (let i = 1; i < pts3.length - 1; i++) bulbs.push(pts3[i]);
+      }
+      // bunting on the same two anchors, a little lower
+      const bunt = lights && [[lights[0][0], lights[0][1] - 0.7, lights[0][2]], [lights[1][0], lights[1][1] - 0.7, lights[1][2]]];
+      if (bunt) {
+        const [A, B] = bunt; let prev = null;
+        for (let i = 0; i <= 12; i++) {
+          const t = i / 12, p = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t - Math.sin(t * Math.PI) * 0.7, A[2] + (B[2] - A[2]) * t];
+          if (prev) wires.rod(prev, p, 0.02, '#f4f1e8');
+          if (i && i < 12) wires.add(BUNT, BUNT_C[i % BUNT_C.length], p[0], p[1] - 0.02, p[2], [0, Math.atan2(B[0] - A[0], B[2] - A[2]) + Math.PI / 2, 0]);
+          prev = p;
+        }
+      }
+    }
+  }
+  // the posts: painted green, with a little finial
+  for (const [x, z] of posts) {
+    const y = g.groundAt(x, z);
+    wires.cyl(0.13, 0.16, 0.5, '#1f4d3a', x, y, z, 8);
+    wires.cyl(0.07, 0.09, 6.2, '#1f4d3a', x, y + 0.5, z, 8);
+    wires.sph(0.12, '#d6a21e', x, y + 6.75, z, 1, 1, 1, 8, 6);
   }
   if (!bulbs.length) return () => {};
   scene.add(wires.mesh(VC, false));
