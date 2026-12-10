@@ -518,7 +518,7 @@ function frame(now) {
   t += dt;
   adaptQuality(rawDt);
   if (needsResize) { needsResize = false; resize(); }
-  world.update(dt, t);
+  world.update(dt, t, rescue.me);
 
   const me = rescue.me, g = W.terrain;
   // ---- the player ----
@@ -684,7 +684,7 @@ function frame(now) {
 
 // Debug helpers for testing in the browser console.
 window.__cats = {
-  get rescue() { return rescue; }, get state() { return state; },
+  get rescue() { return rescue; }, get state() { return state; }, get W() { return W; },
   tp(x, z) { rescue.me.x = x; rescue.me.z = z; },
   cam() { return { cam: camera.position.toArray().map((v) => +v.toFixed(2)), me: [rescue.me.x, rescue.me.z], camD, yaw, pitch }; },
   look(y, p, d) { yaw = y; if (p !== undefined) pitch = p; if (d !== undefined) camDist = d; },

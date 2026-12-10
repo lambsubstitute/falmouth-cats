@@ -2,16 +2,17 @@
 // trees, Christmas lights and the far shores. Landmarks come from landmarks.js.
 import * as THREE from 'three';
 import { mat, canvasTex, texMat } from './kit.js';
-import { Merger, VC } from './merge.js';
+import { Merger, VC, U } from './merge.js';
 import { T, RES, WATER_Y, PIER_Y } from './terrain.js';
 import { along, pathLength, rng } from './geom.js';
 import { PATHS, LIGHT_STREETS, SHOP_STREETS } from './sights.js';
 import { buildLandmarks } from './landmarks.js';
-import { SHOP_NAMES } from './town.js';
+import { SHOP_NAMES, SEAFRONT } from './town.js';
+import { dark } from './figure.js';
 
 const C = {
   grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', quay: '#bdb5a8',
-  seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#a8a398', path: '#e6d3a3', line: '#f4f1e8',
+  seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#a8a398', path: '#e6d3a3', line: '#f4f1e8', kerb: '#a19c92', yellow: '#f2c230',
 };
 // Flat strips on the ground (pavements, paths, tarmac, road lines, pier decks).
 // They overlap each other at almost the same height, so instead of fighting over
@@ -33,8 +34,24 @@ class Chunks {
     return this.map.get(k);
   }
   addTo(scene, material = VC, shadow = true) {
-    for (const m of this.map.values()) if (!m.empty) scene.add(m.mesh(material, shadow));
+    const out = [];
+    for (const [k, m] of this.map) {
+      if (m.empty) continue;
+      const mesh = m.mesh(material, shadow), [i, j] = k.split(',').map(Number);
+      mesh.userData.cx = (i + 0.5) * this.size; mesh.userData.cz = (j + 0.5) * this.size;
+      scene.add(mesh); out.push(mesh);
+    }
+    return out;
   }
+}
+// Small things (window boxes, gutters, benches...) only draw near the player, so the
+// whole town stays cheap on a phone. Returns an updater that shows the chunks in range.
+function nearOnly(meshes, range) {
+  for (const m of meshes) { m.castShadow = false; m.visible = false; }
+  return (dt, t, focus) => {
+    if (!focus) return;
+    for (const m of meshes) m.visible = (m.userData.cx - focus.x) ** 2 + (m.userData.cz - focus.z) ** 2 < range * range;
+  };
 }
 
 // Height a flat strip should sit at: the walking surface (quays included), and
@@ -143,13 +160,16 @@ export function buildWorld(scene, W) {
 
   // ---------- roads, pavements and paths ----------
   {
-    const pave = new Merger(), paths = new Merger(), tar = new Merger(), marks = new Merger();
+    const pave = new Merger(), paths = new Merger(), tar = new Merger(), marks = new Merger(), kerb = new Merger();
+    const furn = new Chunks(50), R = rng(23);
     const nodeW = new Map(), nodeTar = new Set();
     for (const r of MAP.roads) {
       const pts = r.n.map((i) => MAP.nodes[i]);
       const cobbled = SHOP_STREETS.has(r.name) && r.w < 8;
       ribbon(pave, g, pts, r.w + 1.2, 0.05, C.pave);
+      ribbon(kerb, g, pts, r.w - 1.2, 0.065, C.kerb);
       ribbon(tar, g, pts, r.w - 1.6, 0.08, cobbled ? C.cobble : C.tarmac);
+      streetThings(furn, g, r, pts, cobbled, marks, R);
       for (const i of [r.n[0], r.n[r.n.length - 1]]) nodeW.set(i, Math.max(nodeW.get(i) || 0, r.w));
       for (const i of r.n.slice(1, -1)) nodeW.set(i, Math.max(nodeW.get(i) || 0, r.w));
       if (!cobbled) for (const i of r.n) nodeTar.add(i);
@@ -165,10 +185,12 @@ export function buildWorld(scene, W) {
     for (const [i, w] of nodeW) {
       const [x, z] = MAP.nodes[i];
       disc(pave, g, x, z, w / 2 + 0.6, 0.05, C.pave);
+      disc(kerb, g, x, z, w / 2 - 0.6, 0.065, C.kerb);
       disc(tar, g, x, z, w / 2 - 0.8, 0.08, nodeTar.has(i) ? C.tarmac : C.cobble);
     }
     for (const p of PATHS) if (!p.pier) ribbon(paths, g, p.pts, 2.6, 0.06, C.path);
-    scene.add(layer(pave, 1), layer(paths, 2), layer(tar, 3), layer(marks, 4));
+    scene.add(layer(pave, 1), layer(paths, 2), layer(kerb, 2), layer(tar, 3), layer(marks, 4));
+    updaters.push(nearOnly(furn.addTo(scene), 100));
   }
 
   // ---------- piers, quays and pontoons ----------
@@ -205,10 +227,10 @@ export function buildWorld(scene, W) {
 
   // ---------- houses ----------
   {
-    const ch = new Chunks(), signs = [];
+    const ch = new Chunks(), near = new Chunks(50), signs = [];
     const R = rng(5);
     for (const h of houses) {
-      const M = ch.at(h.x, h.z);
+      const M = ch.at(h.x, h.z), D = near.at(h.x, h.z);
       // sit on the lowest corner, and run the walls down out of sight
       const c = Math.cos(h.rot), s = Math.sin(h.rot);
       let base = Infinity;
@@ -216,12 +238,13 @@ export function buildWorld(scene, W) {
         const x = h.x + (a * h.w / 2) * c + (b * h.d / 2) * s, z = h.z - (a * h.w / 2) * s + (b * h.d / 2) * c;
         base = Math.min(base, g.groundAt(x, z));
       }
-      M.push(h.x, base, h.z, h.rot);
-      house(M, h, R);
-      M.pop();
+      M.push(h.x, base, h.z, h.rot); D.push(h.x, base, h.z, h.rot);
+      house(M, h, R, D);
+      M.pop(); D.pop();
       if (h.shop) signs.push({ h, base });
     }
     ch.addTo(scene);
+    updaters.push(nearOnly(near.addTo(scene), 95));
     scene.add(shopSigns(signs));
   }
 
@@ -259,26 +282,146 @@ export function buildWorld(scene, W) {
 
   return {
     ...lm,
-    update(dt, t) { for (const u of updaters) u(dt, t); },
+    update(dt, t, focus) { for (const u of updaters) u(dt, t, focus); },
   };
 }
 
+// A line beside a road: the points moved sideways by off (+ is the left side).
+function offsetLine(pts, off) {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+    return [p[0] - dz / l * off, p[1] + dx / l * off];
+  });
+}
+const SHOPPY = new Set([...SHOP_STREETS, 'Killigrew Street']);
+// Things along a road: double yellow lines and zebra crossings painted on it, and on the
+// pavements lamp posts, benches, bins, planters, post boxes and bike racks.
+function streetThings(F, g, r, pts, cobbled, marks, R) {
+  const L = pathLength(pts), shop = SHOPPY.has(r.name), sea = SEAFRONT.has(r.name);
+  if (L < 8) return;
+  const edge = (r.w - 1.6) / 2;
+  // double yellow lines along the kerbs of the town streets
+  // (they stop short of the junctions at each end)
+  if (!cobbled && (shop || r.w >= 7) && !sea && L > r.w * 2 + 4) {
+    const mid = [];
+    for (let s = r.w; s <= L - r.w; s += 2) { const a = along(pts, s); mid.push([a.x, a.z]); }
+    for (const sd of [-1, 1]) for (const o of [0.25, 0.45]) ribbon(marks, g, offsetLine(mid, sd * (edge - o)), 0.1, 0.1, C.yellow, { step: 3 });
+  }
+  // a zebra crossing half way along the bigger roads, with flashing beacons
+  if (r.w >= 7 && !cobbled && L > 50) {
+    const m = along(pts, L / 2), ml = Math.hypot(m.dx, m.dz) || 1, ux = m.dx / ml, uz = m.dz / ml;
+    for (let k = -3; k <= 3; k++) {
+      const cx = m.x - uz * k * (edge * 2 / 7.5), cz = m.z + ux * k * (edge * 2 / 7.5);
+      ribbon(marks, g, [[cx - ux * 1.3, cz - uz * 1.3], [cx + ux * 1.3, cz + uz * 1.3]], edge * 2 / 15, 0.1, C.line, { step: 3 });
+    }
+    for (const sd of [-1, 1]) {
+      const bx = m.x - uz * sd * (edge + 0.5) + ux * 1.6, bz = m.z + ux * sd * (edge + 0.5) + uz * 1.6, by = g.heightAt(bx, bz), M = F.at(bx, bz);
+      for (let k = 0; k < 6; k++) M.cyl(0.06, 0.06, 0.45, k % 2 ? '#1e1e24' : '#f4f1e8', bx, by + k * 0.45, bz, 6);
+      M.sph(0.22, '#ff9a1f', bx, by + 2.85, bz, 1, 1, 1, 10, 8);
+    }
+  }
+  // the pavement, a little in from the kerb on each side
+  const spot = (s, sd) => {
+    const a = along(pts, s), l = Math.hypot(a.dx, a.dz) || 1, ux = a.dx / l, uz = a.dz / l, o = edge + 0.75;
+    const x = a.x - uz * sd * o, z = a.z + ux * sd * o;
+    if (g.typeAt(x, z) === T.SEA) return null;
+    const k = g.idx(x, z);
+    if (k < 0 || g.blocked[k] === 1) return null;
+    return { x, z, y: g.heightAt(x, z), ry: Math.atan2(ux, uz) + (sd > 0 ? Math.PI / 2 : -Math.PI / 2) };
+  };
+  // lamp posts down every street that isn't on the seafront (that has its own)
+  if (!sea) for (let s = 6 + R() * 10, sd = 1; s < L - 4; s += 32, sd = -sd) {
+    const p = spot(s, sd); if (!p) continue;
+    const M = F.at(p.x, p.z);
+    M.push(p.x, p.y, p.z, p.ry);
+    M.cyl(0.1, 0.14, 4.2, '#1f2a33', 0, 0, 0, 6); M.box(0.08, 0.08, 0.7, '#1f2a33', 0, 4.1, -0.3);
+    M.box(0.32, 0.18, 0.4, '#1f2a33', 0, 3.95, -0.6); M.box(0.26, 0.06, 0.32, '#fff1b8', 0, 3.92, -0.6);
+    M.pop();
+  }
+  if (!shop) return;
+  // shopping streets: something every dozen metres, alternating sides
+  const kinds = ['bench', 'bin', 'planter', 'bench', 'bin', 'post', 'bikes', 'planter'];
+  for (let s = 5 + R() * 6, n = 0; s < L - 3; s += 11 + R() * 5, n++) {
+    const p = spot(s, n % 2 ? 1 : -1); if (!p) continue;
+    const M = F.at(p.x, p.z), kind = kinds[Math.floor(R() * kinds.length)];
+    M.push(p.x, p.y, p.z, p.ry);
+    if (kind === 'bench') {
+      M.box(1.6, 0.08, 0.45, '#8a5a34', 0, 0.42, 0); M.box(1.6, 0.4, 0.06, '#8a5a34', 0, 0.55, -0.22);
+      for (const sx of [-0.7, 0.7]) M.box(0.08, 0.5, 0.45, '#1f2a33', sx, 0, 0);
+    } else if (kind === 'bin') {
+      M.cyl(0.26, 0.22, 0.9, '#1f4d3a', 0, 0, 0, 10); M.cyl(0.28, 0.28, 0.1, '#e2b23c', 0, 0.9, 0, 10);
+    } else if (kind === 'planter') {
+      M.box(1.1, 0.55, 0.6, '#5a6a72', 0, 0, 0); M.box(1.0, 0.2, 0.5, '#3f8f3a', 0, 0.55, 0);
+      for (let k = 0; k < 6; k++) M.sph(0.11, FLOWERS[(k + n) % FLOWERS.length], -0.38 + (k % 3) * 0.38, 0.75, (k < 3 ? -0.12 : 0.12), 1, 1, 1, 6, 4);
+    } else if (kind === 'post') {
+      // a red pillar box
+      M.cyl(0.25, 0.25, 1.3, '#c8202e', 0, 0, 0, 12); M.dome(0.27, '#c8202e', 0, 1.3, 0, 0.6, 12);
+      M.box(0.3, 0.05, 0.05, '#1e1e24', 0, 1.05, 0.25); M.cyl(0.28, 0.3, 0.1, '#1e1e24', 0, 0, 0, 12);
+    } else {
+      for (const sx of [-0.5, 0, 0.5]) M.add(U.torus(0.1), '#9aa3ab', sx, 0.4, 0, [0, Math.PI / 2, 0], [0.4, 0.4, 0.4]);
+      M.add(U.torus(0.12), '#1e1e24', 0.25, 0.35, 0.05, [0, Math.PI / 2, 0], [0.33, 0.33, 0.33]);    // a bike leant on it
+      M.add(U.torus(0.12), '#1e1e24', 0.25, 0.35, 0.75, [0, Math.PI / 2, 0], [0.33, 0.33, 0.33]);
+      M.box(0.05, 0.05, 0.75, '#2f7fd6', 0.25, 0.5, 0.4);
+    }
+    M.pop();
+  }
+}
+
 // One terraced house, front facing +z, in local space with y = 0 at its base.
-function house(M, h, R) {
+// M gets the building, seen from afar; D gets the small things, drawn only up close.
+const FLOWERS = ['#e0405a', '#ff8fb1', '#ffd23f', '#f6f2ea', '#b05fd0', '#ff7a3c'];
+const geoCache = {};
+const awningGeo = () => geoCache.awning || (geoCache.awning = new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, 0, Math.PI / 2).rotateZ(Math.PI / 2).toNonIndexed());
+const wreathGeo = () => geoCache.wreath || (geoCache.wreath = new THREE.TorusGeometry(0.26, 0.08, 6, 12).toNonIndexed());
+const fanGeo = () => geoCache.fan || (geoCache.fan = new THREE.CylinderGeometry(1, 1, 1, 10, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).toNonIndexed());
+function house(M, h, R, D) {
   const { w, d } = h, wallH = h.h + 1.2, y0 = -1.2;
+  const sea = SEAFRONT.has(h.street), grand = !!h.shop || sea || h.seed > 0.82;   // Georgian and Victorian fronts get stone dressings
+  const stone = h.color === '#f7f5ef' || h.color === '#ffffff' ? '#d9d3c6' : '#f4f0e6';
   M.box(w, wallH, d, h.color, 0, y0, 0);
   M.box(w + 0.12, 0.5, d + 0.12, '#8c8578', 0, y0, 0);                  // plinth
   M.box(w + 0.2, 0.18, d + 0.2, h.trim === '#ffffff' ? '#e9e4da' : h.trim, 0, h.h - 0.18, 0); // eaves band
   const rh = Math.min(3.2, d * 0.38);
   M.gable(w + 0.5, rh, d + 0.7, h.roof, 0, h.h, 0);
+  D.box(w + 0.5, 0.14, 0.22, dark(h.roof, 0.25), 0, h.h + rh - 0.06, 0);          // ridge tiles
+  for (const side of [1, -1]) D.box(w + 0.5, 0.14, 0.16, '#3a3d44', 0, h.h - 0.08, side * (d / 2 + 0.3));   // gutters
+  D.box(0.1, h.h, 0.1, '#3a3d44', (h.seed < 0.5 ? 1 : -1) * (w / 2 - 0.12), 0, d / 2 + 0.1);                 // downpipe
   if (h.chimney) {
     const cx = (h.seed < 0.5 ? -1 : 1) * (w / 2 - 0.7);
     M.box(0.8, rh + 1, 0.9, '#a7614c', cx, h.h + rh * 0.3, 0);
+    D.box(0.95, 0.12, 1.05, '#8c4f3d', cx, h.h + rh * 1.3 - 0.1, 0);            // chimney cap
     M.cyl(0.13, 0.13, 0.35, '#b56a4f', cx - 0.15, h.h + rh * 1.3, 0, 6);
     M.cyl(0.13, 0.13, 0.35, '#b56a4f', cx + 0.15, h.h + rh * 1.3, 0, 6);
   }
+  // a dormer in the roof of some of the bigger houses
+  if ((sea && h.seed > 0.35) || (!h.shop && h.seed > 0.9)) {
+    const dz = d / 2 - 0.2 - rh * 0.45;
+    M.box(1.6, 1.3, 1.6, h.color, 0, h.h + rh * 0.12, dz);
+    M.gable(1.9, 0.7, 1.9, h.roof, 0, h.h + rh * 0.12 + 1.3, dz);
+    M.box(1.0, 0.85, 0.1, h.trim, 0, h.h + rh * 0.12 + 0.25, dz + 0.8);
+    M.box(0.8, 0.7, 0.12, '#3c5f86', 0, h.h + rh * 0.12 + 0.32, dz + 0.81);
+  }
+  // corner quoins
+  if (grand) for (const sx of [-1, 1]) for (let y = 0.2, i = 0; y < h.h - 0.6; y += 0.55, i++) D.box(i % 2 ? 0.5 : 0.32, 0.42, 0.06, stone, sx * (w / 2 - (i % 2 ? 0.25 : 0.16)), y, d / 2 + 0.03);
   const glass = '#3c5f86', frame = h.trim;
   const cols = Math.max(2, Math.round(w / 2.6)), gap = w / cols;
+  const doorCol = Math.floor(cols / 2);
+  // Victorian bay windows on many of the homes, and running up two floors on the seafront villas
+  const bayCol = !h.shop && (sea ? h.seed < 0.7 : h.seed > 0.15 && h.seed < 0.6) && cols > 2 ? (h.seed < 0.4 ? 0 : cols - 1) : -1;
+  if (bayCol >= 0) {
+    const x = -w / 2 + gap * (bayCol + 0.5), bw = Math.min(gap - 0.2, 2.4), floorsUp = sea ? Math.min(2, h.floors) : 1, bh = floorsUp * 2.9 - 0.2, z = d / 2;
+    M.box(bw, bh, 0.75, h.color, x, 0, z + 0.37);
+    M.box(bw + 0.25, 0.22, 0.95, '#e8e2d6', x, bh, z + 0.4);                      // bay roof
+    for (let f = 0; f < floorsUp; f++) {
+      const y = 0.85 + f * 2.9;
+      M.box(bw - 0.5, 1.5, 0.1, frame, x, y, z + 0.76);
+      M.box(bw - 0.7, 1.3, 0.12, glass, x, y + 0.1, z + 0.77);
+      for (const sx of [-1, 1]) M.box(0.1, 1.3, 0.45, glass, x + sx * (bw / 2 + 0.01), y + 0.1, z + 0.37);
+      D.box(0.06, 1.3, 0.14, frame, x, y + 0.1, z + 0.79);
+      D.box(bw - 0.3, 0.12, 0.25, '#e8e2d6', x, y - 0.06, z + 0.8);
+    }
+  }
   for (const side of [1, -1]) {
     const z = side * (d / 2 + 0.04);
     for (let f = 0; f < h.floors; f++) {
@@ -288,26 +431,58 @@ function house(M, h, R) {
         M.box(w - 0.4, 2.5, 0.16, h.shop, 0, 0, z);
         M.box(w - 1.8, 1.6, 0.2, '#9fd2ef', -0.4, 0.5, z);
         M.box(1.0, 2.1, 0.22, '#3a2a22', w / 2 - 1.0, 0, z);
+        D.box(0.6, 1.0, 0.24, '#9fd2ef', w / 2 - 1.0, 0.9, z);                     // glass in the shop door
         M.box(w - 0.2, 0.6, 0.3, h.shop, 0, 2.5, z + side * 0.05);              // painted fascia for the sign
         M.box(w - 0.1, 0.1, 0.4, '#e9e4da', 0, 3.1, z + side * 0.05);            // cornice
         for (const px of [-w / 2 + 0.25, w / 2 - 0.25]) M.box(0.3, 2.5, 0.26, h.shop, px, 0, z);   // pilasters
         for (let k = 1; k < 4; k++) M.box(0.06, 1.6, 0.24, h.shop, -0.4 - (w - 1.8) / 2 + k * (w - 1.8) / 4, 0.5, z);
-        if (h.awning) M.add(M.constructor.awning || (M.constructor.awning = new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, 0, Math.PI / 2).rotateZ(Math.PI / 2).toNonIndexed()), R() < 0.5 ? '#ffffff' : '#f3e3a8', 0, 1.55, z + 0.1, [0, 0, 0], [w - 0.6, 0.9, 0.9]);
+        // the window display: a shelf of goods in the shop's colours
+        D.box(w - 1.9, 0.08, 0.3, '#e9e4da', -0.4, 0.5, z + 0.12);
+        for (let k = 0; k < 6; k++) D.box(0.32, 0.22 + ((k * 7 + h.sign) % 3) * 0.12, 0.2, FLOWERS[(k + h.sign) % FLOWERS.length], -0.4 - (w - 2.4) / 2 + k * (w - 2.4) / 5, 0.58, z + 0.14);
+        if (h.awning) M.add(awningGeo(), R() < 0.5 ? '#ffffff' : '#f3e3a8', 0, 1.55, z + 0.1, [0, 0, 0], [w - 0.6, 0.9, 0.9]);
+        // hanging baskets either side of the sign
+        if (h.seed > 0.4) for (const sx of [-1, 1]) {
+          const bx = sx * (w / 2 - 0.5);
+          D.box(0.05, 0.05, 0.55, '#1e1e24', bx, 3.35, z + 0.27);
+          D.sph(0.28, '#3f8f3a', bx, 2.95, z + 0.5, 1, 0.75, 1, 8, 6);
+          for (let k = 0; k < 5; k++) D.sph(0.09, FLOWERS[(k + h.sign) % FLOWERS.length], bx + Math.cos(k * 1.3) * 0.22, 2.97 + (k % 2) * 0.1, z + 0.5 + Math.sin(k * 1.3) * 0.22, 1, 1, 1, 6, 4);
+        }
+        // an A-board out on the pavement
+        if (h.seed < 0.35) for (const s2 of [-1, 1]) {
+          D.add(U.box(), '#1e1e24', w / 2 - 2.2, 0, z + 0.95 + s2 * 0.18, [s2 * 0.25, 0, 0], [0.62, 0.9, 0.05]);
+          D.add(U.box(), '#f4f1e8', w / 2 - 2.2, 0.25, z + 0.95 + s2 * 0.21, [s2 * 0.25, 0, 0], [0.48, 0.45, 0.04]);
+        }
         continue;
       }
       for (let i = 0; i < cols; i++) {
         const x = -w / 2 + gap * (i + 0.5);
-        if (f === 0 && side === 1 && i === Math.floor(cols / 2)) {
+        if (f === 0 && side === 1 && i === doorCol) {
           M.box(1.05, 2.15, 0.14, h.door, x, 0, z);                       // door
           M.box(1.4, 0.12, 0.3, frame, x, 2.15, z);
-          if (h.seed > 0.55) M.add(M.constructor.wreath || (M.constructor.wreath = new THREE.TorusGeometry(0.26, 0.08, 6, 12).toNonIndexed()), '#2e7d3a', x, 1.55, z + side * 0.1);
+          D.add(fanGeo(), '#bfe2f2', x, 2.27, z + 0.02, null, [0.5, 0.42, 0.1]);   // fanlight
+          D.box(1.6, 0.16, 0.6, '#b7b0a3', x, 0, z + 0.3);                          // doorstep
+          D.sph(0.05, '#e2b23c', x + 0.35, 1.05, z + 0.1, 1, 1, 1, 6, 4);           // door knob
+          D.box(0.3, 0.06, 0.04, '#e2b23c', x, 1.45, z + 0.09);                     // letterbox
+          if (h.seed > 0.55) M.add(wreathGeo(), '#2e7d3a', x, 1.55, z + side * 0.1);
+          if (h.seed > 0.55) for (let k = 0; k < 3; k++) D.sph(0.05, '#d8303c', x - 0.15 + k * 0.15, 1.38 + (k % 2) * 0.05, z + 0.2, 1, 1, 1, 6, 4);   // berries on the wreath
           continue;
         }
+        if (f < (sea ? 2 : 1) && side === 1 && i === bayCol) continue;
         M.box(1.05, 1.45, 0.12, frame, x, y, z);
         M.box(0.82, 1.22, 0.16, glass, x, y + 0.11, z);
         if (side === 1) { M.box(0.05, 1.22, 0.18, frame, x, y + 0.11, z); M.box(0.82, 0.06, 0.18, frame, x, y + 0.7, z); }   // sash bars
         M.box(1.2, 0.12, 0.22, '#e8e2d6', x, y - 0.05, z);                // sill
+        if (side !== 1) continue;
+        // stone lintels with a keystone over the grander windows
+        if (grand) { D.box(1.3, 0.2, 0.12, stone, x, y + 1.47, z + 0.04); D.box(0.22, 0.3, 0.16, stone, x, y + 1.43, z + 0.05); }
+        // window boxes full of flowers
+        if (!h.shop && (h.seed * 7 + i + f) % 3 < 1.1 && f < 2) {
+          D.box(1.0, 0.24, 0.3, f ? '#ffffff' : '#6b4a30', x, y - 0.32, z + 0.17);
+          for (let k = 0; k < 4; k++) D.sph(0.1, FLOWERS[(k + i + Math.floor(h.seed * 10)) % FLOWERS.length], x - 0.36 + k * 0.24, y - 0.05, z + 0.2, 1, 0.9, 1, 6, 4);
+        }
       }
+      // a stone band between the floors
+      if (grand && side === 1 && f > 0) D.box(w + 0.04, 0.16, 0.1, stone, 0, f * 2.9 + 0.2, z + 0.02);
     }
   }
 }
