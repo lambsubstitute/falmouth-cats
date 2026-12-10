@@ -1,5 +1,5 @@
 // Cartoon cats, one look per kind from cats-data.js. Each kind's shapes are
-// built once and shared. A cat is body, head, a four-piece tail and four legs,
+// built once and shared. A cat is body, head, two ears, a four-piece tail and four legs,
 // so it can walk, sit, look about and curl up asleep. Faces +z.
 import * as THREE from 'three';
 import { Merger, VC } from './merge.js';
@@ -67,7 +67,7 @@ function parts(kindId) {
   leg.sph(0.07, legCol, 0, -0.37, 0.03, 1, 0.6, 1.3, 8, 6);
 
   // ---------- head (origin at the neck) ----------
-  const ear = k.ears || 1, eyeY = 0.11, H = (fn) => fn(head);
+  const ear = k.ears || 1, eyeY = 0.11, H = (fn) => fn(head), ears = [];
   head.sph(0.2 * fl, base, 0, 0.08, 0.1, 1.08, 0.95, 1, 16, 12);
   const mask = k.pattern === 'points' ? alt : k.pattern === 'tuxedo' ? alt : pale(base, 0.35);
   head.sph(0.06, mask, -0.045, 0.02, 0.27, 1.1, 0.85, 0.9, 10, 8);
@@ -76,9 +76,12 @@ function parts(kindId) {
   head.sph(0.025, '#f08a9a', 0, 0.06, 0.315, 1.3, 0.8, 0.8, 8, 6);
   const earCol = k.pattern === 'points' || k.pattern === 'tuxedo' ? (k.pattern === 'points' ? alt : base) : base;
   for (const sx of [-1, 1]) {
-    head.add(new THREE.ConeGeometry(0.075 * ear, 0.16 * ear, 4).toNonIndexed(), earCol, sx * 0.11, 0.25, 0.08, [-0.1, 0, -sx * 0.3]);
-    head.add(new THREE.ConeGeometry(0.045 * ear, 0.1 * ear, 4).toNonIndexed(), '#f4a7b4', sx * 0.105, 0.245, 0.1, [-0.1, 0, -sx * 0.3]);
-    if (k.tufts) head.add(new THREE.ConeGeometry(0.02, 0.09, 4).toNonIndexed(), dark(base, 0.4), sx * 0.13, 0.36, 0.08, [0, 0, -sx * 0.3]);
+    // each ear is its own piece, hinged at its base, so it can twitch and turn
+    const E = new Merger(), h = 0.16 * ear;
+    E.add(new THREE.ConeGeometry(0.075 * ear, h, 4).toNonIndexed(), earCol, 0, h / 2, 0);
+    E.add(new THREE.ConeGeometry(0.045 * ear, 0.1 * ear, 4).toNonIndexed(), '#f4a7b4', -sx * 0.005, h / 2 - 0.005, 0.02);
+    if (k.tufts) E.add(new THREE.ConeGeometry(0.02, 0.09, 4).toNonIndexed(), dark(base, 0.4), sx * 0.02, h + 0.03, 0);
+    ears.push({ geo: E.geometry(), x: sx * 0.11, y: 0.25 - h / 2, z: 0.08, sx });
     // eyes: coloured, with a slit and a shine
     head.sph(0.052, k.eyes, sx * 0.085, eyeY, 0.25, 1, 1.15, 0.55, 12, 10);
     head.sph(0.018, '#141014', sx * 0.085, eyeY, 0.276, 0.6, 1.9, 0.4, 8, 6);
@@ -147,7 +150,7 @@ function parts(kindId) {
     tails.push(M.geometry());
   });
 
-  const out = { body: body.geometry(), head: head.geometry(), tails, leg: leg.geometry(), size: k.size || 1 };
+  const out = { body: body.geometry(), head: head.geometry(), tails, leg: leg.geometry(), ears, hat: ['pirate', 'sailor', 'souwester', 'beret'].includes(k.wear), size: k.size || 1 };
   cache.set(kindId, out);
   return out;
 }
@@ -189,6 +192,9 @@ export function makeCat(kindId, seed = Math.random()) {
     tail.push(mk(geo, i ? tail[i - 1] : body, i ? o[0] - prev[0] : 0, i ? o[1] - prev[1] : 0.5, i ? o[2] - prev[2] : -0.32));
   });
   let flick = 0, flickT = 2 + seed * 4;
+  // ears: resting tilt outwards; twitch (one ear at a time) and swivel (both turn back to listen)
+  const ears = P.ears.map((e) => { const m = mk(e.geo, head, e.x, e.y, e.z); m.rotation.set(-0.1, 0, -e.sx * 0.3); return { m, sx: e.sx, tw: 0 }; });
+  let earT = 1 + seed * 3, swivel = 0, swivelT = 4 + seed * 5, tilt = 0, tiltT = 3 + seed * 4;
   // legs: left front, right front, left back, right back
   const legs = [[-1, 0.22], [1, 0.22], [-1, -0.22], [1, -0.22]].map(([sx, z]) => mk(P.leg, body, sx * 0.11, 0.38, z));
   // A walk steps one foot at a time (left back, left front, right back, right front);
@@ -246,8 +252,35 @@ export function makeCat(kindId, seed = Math.random()) {
         l.rotation.x += (want - l.rotation.x) * kk;
         l.position.y += ((stride ? 0.38 + stride[i].lift : 0.38) - l.position.y) * kk;
       });
+      // head: nods with each stride when walking, breathes when asleep, and every so often
+      // a curious cat tilts its head to one side
+      if (mode === 'walk') { hx += Math.sin(gait * Math.PI * 4) * 0.06 - 0.08; hy += Math.sin(gait * Math.PI * 2) * 0.05; }
+      if (mode === 'sleep') hx += Math.sin(t * 1.8) * 0.03;
+      tiltT -= dt;
+      if (tiltT < 0) { tiltT = 2 + Math.random() * 5; tilt = mode === 'sit' || mode === 'stand' ? (Math.random() < 0.5 ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.15)) : 0; }
       head.rotation.y += (hy - head.rotation.y) * k * 0.5;
       head.rotation.x += (hx - head.rotation.x) * k * 0.5;
+      head.rotation.z += ((mode === 'walk' || mode === 'sleep' ? 0 : tilt) - head.rotation.z) * k * 0.3;
+      // ears: a quick twitch now and then, turning back together to listen, laid back
+      // and relaxed when asleep, pricked forward when walking
+      earT -= dt;
+      if (earT < 0) { earT = (mode === 'sleep' ? 3 : 1.2) + Math.random() * 4; ears[Math.random() < 0.5 ? 0 : 1].tw = 1; }
+      swivelT -= dt;
+      if (swivelT < 0) { swivelT = 4 + Math.random() * 6; swivel = mode === 'sleep' || mode === 'walk' ? 0 : swivel ? 0 : 1; }
+      for (const e of ears) {
+        e.tw = Math.max(0, e.tw - dt * 5);
+        const twitch = Math.sin(e.tw * Math.PI) * (mode === 'sleep' ? 0.25 : 0.45);
+        const out = mode === 'sleep' ? 0.55 : mode === 'walk' ? 0.22 : 0.3;
+        const want = P.hat ? [-0.1, 0, -e.sx * 0.3] : [
+          (mode === 'walk' ? -0.25 : mode === 'sleep' ? 0.25 : -0.1) + twitch * 0.5 + swivel * 0.15,
+          -e.sx * (swivel * 0.9 + Math.max(0, -e.sx * hy) * 0.3),
+          -e.sx * (out + twitch),
+        ];
+        const ek = Math.min(1, dt * (e.tw > 0 ? 30 : 8));
+        e.m.rotation.x += (want[0] - e.m.rotation.x) * ek;
+        e.m.rotation.y += (want[1] - e.m.rotation.y) * ek;
+        e.m.rotation.z += (want[2] - e.m.rotation.z) * ek;
+      }
       // A wave runs from root to tip: each piece swings a little later and a little further
       // than the one before. Now and then the tip gives a quick flick.
       flickT -= dt;
