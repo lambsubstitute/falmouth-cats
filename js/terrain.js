@@ -17,8 +17,9 @@ export function buildTerrain(MAP, extra = {}) {
   const W = Math.ceil((x1 - x0) / RES), H = Math.ceil((z1 - z0) / RES);
   const N = W * H;
   const type = new Uint8Array(N);       // T.*
-  const blocked = new Uint8Array(N);    // 1 = something solid stands here
-  const g = { x0, z0, x1, z1, W, H, type, blocked };
+  const blocked = new Uint8Array(N);    // 1 = something solid stands here, 2 = only something low (a fence or wall the camera can see over)
+  const solidH = new Uint8Array(N);     // how tall the solid thing on a cell is, in metres (for the camera)
+  const g = { x0, z0, x1, z1, W, H, type, blocked, solidH };
   const cx = (i) => x0 + (i + 0.5) * RES, cz = (j) => z0 + (j + 0.5) * RES;
   g.cx = cx; g.cz = cz;
   const idx = (x, z) => {
@@ -151,8 +152,11 @@ export function buildTerrain(MAP, extra = {}) {
     return true;
   };
   // Mark something solid. Shapes: {poly}, {circle: [x, z, r]}, {rect: [x, z, w, d, rot]}.
+  // low: true for things under head height, so the camera doesn't treat them as walls.
+  // h: height in metres for the camera to rise over (default: tall, 13 m).
   g.block = (s) => {
-    const set = (k) => { blocked[k] = 1; };
+    const tall = s.h || 13;
+    const set = s.low ? (k) => { if (!blocked[k]) blocked[k] = 2; } : (k) => { blocked[k] = 1; solidH[k] = Math.max(solidH[k], tall); };
     if (s.poly) fillPoly(s.poly, set);
     else if (s.circle) circle(...s.circle, set);
     else if (s.rect) fillPoly(rectPoly(...s.rect), set);

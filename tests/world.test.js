@@ -55,3 +55,11 @@ test('Falmouth has a town in it', () => {
   assert.ok(W.houses.length > 250);
   assert.ok(W.trees.length > 300);
 });
+
+test('low fences and sea walls block walking but not the camera', () => {
+  const { terrain: g } = W;
+  const k = g.idx(LM.pen.x - LM.pen.w / 2, LM.pen.z);
+  assert.equal(g.blocked[k], 2);
+  assert.equal(g.walkable(LM.pen.x - LM.pen.w / 2, LM.pen.z), false);
+  assert.equal(g.blocked[g.idx(LM.hq.x, LM.hq.z)], 1);
+});

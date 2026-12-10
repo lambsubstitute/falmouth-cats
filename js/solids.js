@@ -60,17 +60,17 @@ export function castleWallPieces() {
 export function solids() {
   const r = (o, pad = 0) => ({ rect: [o.x, o.z, o.w + pad, o.d + pad, o.rot || 0] });
   const out = [
-    r(LM.hq), r(LM.museum), { circle: [LM.killigrew.x, LM.killigrew.z, 2.6] }, { circle: [LM.kingsPipe.x, LM.kingsPipe.z, 1.5] },
+    { ...r(LM.hq), h: 9 }, r(LM.museum), { circle: [LM.killigrew.x, LM.killigrew.z, 2.6] }, { circle: [LM.kingsPipe.x, LM.kingsPipe.z, 1.5] },
     { circle: [LM.tree.x, LM.tree.z, 1.6] }, r(LM.gallery),
     r(LM.hotel), { circle: [LM.keep.x, LM.keep.z, 10.5] }, { circle: [LM.dennis.x, LM.dennis.z, 3.6] },
     r(LM.pavilion), { circle: [LM.bandstand.x, LM.bandstand.z, 3.4] }, r(LM.cafe), r(LM.swanCafe),
-    r(LM.church), ...LM.huts.map((h) => r(h)), { circle: [LM.shelter.x, LM.shelter.z, LM.shelter.r] },
-    { circle: [LM.kiosks.x, LM.kiosks.z, 1.3] }, r(LM.gatehouse), r(LM.barracks),
+    r(LM.church), ...LM.huts.map((h) => ({ ...r(h), h: 3 })), { circle: [LM.shelter.x, LM.shelter.z, LM.shelter.r], h: 4 },
+    { circle: [LM.kiosks.x, LM.kiosks.z, 1.3], h: 4 }, r(LM.gatehouse), r(LM.barracks),
     ...LM.beeches.map(([x, z]) => ({ circle: [x, z, 0.6] })),
   ];
   // the pen's fence: four sides
   const p = LM.pen;
-  out.push({ line: [[p.x - p.w / 2, p.z - p.d / 2], [p.x + p.w / 2, p.z - p.d / 2], [p.x + p.w / 2, p.z + p.d / 2], [p.x - p.w / 2, p.z + p.d / 2], [p.x - p.w / 2, p.z - p.d / 2]], w: 0.5 });
+  out.push({ line: [[p.x - p.w / 2, p.z - p.d / 2], [p.x + p.w / 2, p.z - p.d / 2], [p.x + p.w / 2, p.z + p.d / 2], [p.x - p.w / 2, p.z + p.d / 2], [p.x - p.w / 2, p.z - p.d / 2]], w: 0.5, low: true });
   for (const s of castleWallPieces()) out.push({ rect: [s.x, s.z, 2.0, s.len, s.rot] });
   return out;
 }

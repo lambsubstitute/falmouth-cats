@@ -489,7 +489,7 @@ function setQuality(q) { quality = q > 0.99 ? 1 : q; adapt.settle = 1; needsResi
 
 // ---------- the loop ----------
 let lastNow = 0, t = 0, mapTimer = 0, flyT = 0;
-let camD = camDist;
+let camD = camDist, camLift = 0;
 const camSmooth = new THREE.Vector3(), camWant = new THREE.Vector3(), tmp = new THREE.Vector3();
 const walk = (x, z) => {
   const g = W.terrain;
@@ -498,9 +498,14 @@ const walk = (x, z) => {
 // How far back the camera can sit before a building is in the way.
 function clearDistance(px, py, pz, dx, dy, dz, max) {
   const g = W.terrain;
+  // a thick ray: also checks 0.8 m either side, so corners and overhanging eaves count
+  const hl = Math.hypot(dx, dz) || 1, sx = (-dz / hl) * 0.8, sz = (dx / hl) * 0.8;
   for (let k = 1; k <= max; k += 0.5) {
-    const x = px + dx * k, y = py + dy * k, z = pz + dz * k, i = g.idx(x, z);
-    if (i >= 0 && g.blocked[i] && g.type[i] !== T.PARK && y < g.h[i] + 13) return Math.max(1.2, k - 0.8);
+    const x = px + dx * k, y = py + dy * k, z = pz + dz * k;
+    for (const s of [0, 1, -1]) {
+      const i = g.idx(x + sx * s, z + sz * s);
+      if (i >= 0 && g.blocked[i] === 1 && g.type[i] !== T.PARK && y < g.h[i] + (g.solidH[i] || 13) + 0.5) return Math.max(1.2, k - 0.8);
+    }
   }
   return max;
 }
@@ -615,9 +620,28 @@ function frame(now) {
 
   // ---- camera ----
   if (state === 'title') yaw += dt * 0.1;
-  const cp = Math.cos(pitch), sp = Math.sin(pitch), py = g.heightAt(me.x, me.z) + 1.7;
-  const dx = Math.sin(yaw) * cp, dy = sp, dz = Math.cos(yaw) * cp;
-  const clear = clearDistance(me.x, py, me.z, dx, dy, dz, state === 'title' ? 22 : camDist);
+  const py = g.heightAt(me.x, me.z) + 1.7, want = state === 'title' ? 22 : camDist;
+  // A wall right behind? First tilt up a little to look over low things (huts, shelters);
+  // if that isn't enough, swing round along the wall so you can still see yourself.
+  const ray = (yw, pt) => { const cp = Math.cos(pt); return [Math.sin(yw) * cp, Math.sin(pt), Math.cos(yw) * cp]; };
+  const enough = Math.min(want, 5);
+  let lift = pitch, clear = 0, dx, dy, dz;
+  for (;;) {
+    [dx, dy, dz] = ray(yaw, lift);
+    clear = clearDistance(me.x, py, me.z, dx, dy, dz, want);
+    if (clear >= enough || lift >= 0.9) break;
+    lift = Math.min(0.9, lift + 0.1);
+  }
+  if (clear < enough && state !== 'title') {
+    for (const off of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.25, -1.25, 1.6, -1.6]) {
+      const [ax, ay, az] = ray(yaw + off, pitch);
+      // aim a little past the first clear direction, so the camera doesn't graze the corner and its eaves
+      if (clearDistance(me.x, py, me.z, ax, ay, az, want) >= enough) { yaw += (off + Math.sign(off) * 0.35) * (1 - Math.exp(-dt * 4)); lift = pitch; break; }
+    }
+  }
+  camLift += (lift - camLift) * (1 - Math.exp(-dt * 6));
+  [dx, dy, dz] = ray(yaw, Math.max(pitch, camLift));
+  clear = clearDistance(me.x, py, me.z, dx, dy, dz, want);
   camD += (clear - camD) * (1 - Math.exp(-dt * (clear < camD ? 12 : 3)));
   camWant.set(me.x + dx * camD, py + dy * camD, me.z + dz * camD);
   flyT = Math.max(0, flyT - dt);

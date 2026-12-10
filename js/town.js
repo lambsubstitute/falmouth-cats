@@ -163,8 +163,8 @@ export function seafront(MAP, g, paths, seed = 19) {
       break;
     }
   }
-  for (const w of walls) g.block({ rect: [w.x, w.z, 0.6, w.len, w.rot] });
-  for (const s of shelters) g.block({ circle: [s.x, s.z, 1.9] });
-  for (const h of huts) g.block({ rect: [h.x, h.z, h.w, h.d, h.rot] });
+  for (const w of walls) g.block({ rect: [w.x, w.z, 0.6, w.len, w.rot], low: true });
+  for (const s of shelters) g.block({ circle: [s.x, s.z, 1.9], h: 4 });
+  for (const h of huts) g.block({ rect: [h.x, h.z, h.w, h.d, h.rot], h: 3 });
   return { walls, lamps, shelters, huts };
 }
