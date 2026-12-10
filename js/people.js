@@ -14,13 +14,23 @@ export const LOOKS = {
   // silver-white hair cropped short at the sides and brushed up on top, grey stubble with a
   // moustache and chin patch, a sunburnt complexion, a closed-mouth smile, big black wraparounds
   steve: { woman: false, skin: '#ecb89c', hair: '#dcdcd7', style: 'crop', legs: '#3b4b5e', shoes: '#33302e', iris: '#4a6f99', size: 1.0, stubble: '#cdb8aa', goatee: '#a8a29c', mouth: 'smile', shades: '#141416', lens: '#1a1a1e', wrap: true },
-  // long, wavy, dark auburn with a purple tint; round dark-framed glasses
-  lucy: { woman: true, skin: '#f4d6c4', hair: '#5e3232', tint: '#6b4a78', style: 'long', waves: true, legs: '#26324d', shoes: '#ff7fa8', iris: '#7a8a5a', size: 0.92, specs: '#2a2224' },
-  // long, straight, light golden brown, parted in the middle
-  sophie: { woman: true, skin: '#f6d8c6', hair: '#b4825a', style: 'long', part: true, len: -1.0, legs: '#1f2a3d', shoes: '#ffffff', iris: '#6a7a5a', size: 0.91 },
-  // a mop of brown curls; black sunglasses
-  alex: { woman: false, skin: '#f0c9ab', hair: '#5b3a26', style: 'curly', legs: '#384a3a', shoes: '#2f7fd6', iris: '#6a4a2a', size: 0.99, shades: '#1e1e22', lens: '#222228' },
+  // long dark auburn ringlets with a purple streak, parted in the middle and framing her face;
+  // big thin round glasses, freckles, a little nose ring, a calm closed mouth
+  lucy: { woman: true, skin: '#f4d6c4', hair: '#5e3232', tint: '#6b4a78', style: 'long', part: true, curtain: true, waves: true, len: -0.78, legs: '#26324d', shoes: '#ff7fa8', iris: '#7a8a5a', size: 0.92, specs: '#2a2224', specR: 0.112, freckles: '#c98a6a', noseRing: true, mouth: 'smile', mouthW: 0.095, blush: 0.12, lips: '#c47a78', softFace: true },
+  // long, straight, strawberry brown, parted in the middle and falling past her shoulders; a soft
+  // closed smile
+  sophie: { woman: true, skin: '#f6d8c6', hair: '#b4764e', roots: '#a86c46', style: 'long', part: true, curtain: true, len: -1.0, legs: '#1f2a3d', shoes: '#ffffff', iris: '#6a7a5a', size: 0.91, mouth: 'smile', mouthW: 0.1, blush: 0.2, lips: '#d07a7a', lid: 0.94, softFace: true },
+  // a mop of brown curls piled up on top; black rectangular sporty sunglasses; a half smile
+  alex: { woman: false, skin: '#f0c9ab', hair: '#5b3a26', style: 'curly', legs: '#384a3a', shoes: '#2f7fd6', iris: '#6a4a2a', size: 0.99, shades: '#1e1e22', lens: '#222228', wrap: true, mouth: 'smile', mouthW: 0.1, softFace: true },
 };
+
+// A flat rounded rectangle, w by h with corner radius r, facing +z.
+function roundRect(w, h, r) {
+  const x = w / 2, y = h / 2, sh = new THREE.Shape();
+  sh.moveTo(-x + r, -y); sh.lineTo(x - r, -y); sh.quadraticCurveTo(x, -y, x, -y + r); sh.lineTo(x, y - r); sh.quadraticCurveTo(x, y, x - r, y);
+  sh.lineTo(-x + r, y); sh.quadraticCurveTo(-x, y, -x, y - r); sh.lineTo(-x, -y + r); sh.quadraticCurveTo(-x, -y, -x + r, -y);
+  return new THREE.ShapeGeometry(sh, 6);
+}
 
 // Knitted Christmas jumper: a snowflake band and a reindeer row on the person's colour.
 function jumperTex(colour) {
@@ -51,10 +61,10 @@ function hairdo(f, L) {
       const az = -180 + (i * 137.5) % 360, el = 18 + R(i) * 70, front = Math.abs(az) < 60;
       if (front && el < 40) continue;
       if (!front && el < 30) continue;
-      f.curl(az, el, 0.4 + (el > 60 ? 0.05 : 0.02), 0.075 + R(i + 3) * 0.03, [h, hl, hd][i % 3]);
+      f.curl(az, el, 0.4 + (el > 60 ? 0.06 : 0.02), 0.078 + R(i + 3) * 0.03, [h, hl, hd][i % 3], 1.4, 0.62);
     }
-    for (let i = 0; i < 7; i++) f.curl(-45 + i * 15, 48 + (i % 2) * 6, 0.44, 0.07, [hl, h][i % 2]);     // curls falling over the forehead
-    for (let i = 0; i < 12; i++) f.curl(105 + i * 13.5, -2 + (i % 3) * 12, 0.41, 0.07, [hd, h][i % 2]);    // down the back to the neck
+    for (let i = 0; i < 7; i++) f.curl(-45 + i * 15, 50 + (i % 2) * 6, 0.45, 0.075, [hl, h][i % 2], 1.4, 0.62);     // curls falling over the forehead
+    for (let i = 0; i < 12; i++) f.curl(105 + i * 13.5, -2 + (i % 3) * 12, 0.41, 0.07, [hd, h][i % 2], 1.4, 0.62);    // down the back to the neck
     return;
   }
   if (L.style === 'crop') {
@@ -90,10 +100,18 @@ function hairdo(f, L) {
   const len = L.len || (L.style === 'bob' ? -0.42 : L.style === 'long' ? -0.85 : -0.2);
   if (L.curtain) {
     // straight locks falling past the cheeks to the shoulders, ends flicking out
+    // (or, with waves, ringlets zigzagging down)
     for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) {
       const z = 0.27 - i * 0.075, x = (0.34 + i * 0.022) * sx, fl = 1.12 + 0.05 * (i % 2);
+      const c = L.tint && sx < 0 && i === 1 ? L.tint : [hl, h, hl, hd, h][i];
+      if (L.waves) {
+        const ys = [0.14, -0.04, -0.2, -0.36, -0.52, len], ph = i % 2;
+        f.H(lock(ys.map((y, j) => V(x * (0.9 + j * 0.05) + ((j + ph) % 2 ? 0.035 : -0.025) * sx, y, z - j * 0.012)),
+          [0.065, 0.085, 0.09, 0.085, 0.07, 0.03], 20, 8), c);
+        continue;
+      }
       f.H(lock([V(x * 0.9, 0.14, z - 0.02), V(x, -0.08, z + 0.01), V(x * 1.02, -0.3, z), V(x * 1.04, len + 0.1, z - 0.03), V(x * fl, len, z - 0.05)],
-        [0.06, 0.075, 0.075, 0.065, 0.025], 16, 8), [hl, h, hl, hd, h][i]);
+        [0.06, 0.075, 0.075, 0.065, 0.025], 16, 8), c);
     }
   }
   if (L.style === 'pony') {
@@ -132,12 +150,31 @@ export function makePerson(id) {
     f.moustache(L.goatee, { w: 0.1, fat: 0.016, droop: 0.035, y: -0.1 });
     f.F(ball(0.05, 12, 8), L.goatee, 0, -0.235, 0.318, [0.5, 0, 0], [1.1, 0.75, 0.22]);
   }
-  if (L.specs) f.glasses(L.specs, { r: 0.095, t: 0.016, square: 1 });
+  if (L.specs) f.glasses(L.specs, { r: L.specR || 0.095, t: L.specR ? 0.012 : 0.016, square: 1 });
+  if (L.freckles) {
+    // a sprinkle over the nose and cheeks
+    for (let i = 0; i < 18; i++) {
+      const sx = i % 2 ? 1 : -1, k = Math.floor(i / 2), x = (0.05 + (k * 0.37 % 1) * 0.13) * sx, y = -0.025 - (k * 0.61 % 1) * 0.07;
+      f.F(ball(0.0055, 6, 4), L.freckles, x, y, Math.sqrt(0.1444 - x * x - y * y) + 0.003, null, [1, 1, 0.3]);
+    }
+  }
+  // a little silver ring through her right nostril
+  if (L.noseRing) f.F(new THREE.TorusGeometry(0.016, 0.0048, 6, 18), '#c9cdd3', -0.052, -0.066, 0.392, [0.5, -0.5, 0]);
   if (L.shades) {
     // sunglasses: a frame with dark lenses; Steve's wrap round
-    const r = L.wrap ? 0.112 : 0.094, sq = L.wrap ? 0.66 : 0.85;
-    f.glasses(L.shades, { r, t: L.wrap ? 0.024 : 0.018, square: sq });
-    for (const sx of [-1, 1]) f.F(new THREE.CircleGeometry(r, 24), L.lens, 0.138 * sx, 0.03, 0.4, [0, 0.2 * sx, 0], [1.05, sq, 1]);
+    if (L.wrap) {
+      // sporty wraparounds: rectangular lenses in a thick frame, angled round the face
+      for (const sx of [-1, 1]) {
+        f.F(roundRect(0.25, 0.15, 0.04), L.shades, 0.135 * sx, 0.035, 0.398, [0, 0.24 * sx, 0]);
+        f.F(roundRect(0.22, 0.12, 0.03), L.lens, 0.137 * sx, 0.033, 0.403, [0, 0.24 * sx, 0]);
+        f.F(lock([V(0.075 * sx, 0.07, 0.43), V(0.11 * sx, 0.08, 0.425)], [0.005, 0.005], 4, 5), '#ffffff');
+        f.H(lock([V(0.245 * sx, 0.06, 0.36), V(0.35 * sx, 0.055, 0.24), V(0.4 * sx, 0.03, 0.0)], [0.02, 0.016, 0.014], 12, 7), L.shades);
+      }
+      f.H(lock([V(-0.03, 0.07, 0.42), V(0, 0.075, 0.43), V(0.03, 0.07, 0.42)], [0.02, 0.02, 0.02], 8, 7), L.shades);
+    } else {
+      f.glasses(L.shades, { r: 0.094, t: 0.018, square: 0.85 });
+      for (const sx of [-1, 1]) f.F(new THREE.CircleGeometry(0.094, 24), L.lens, 0.138 * sx, 0.03, 0.4, [0, 0.2 * sx, 0], [1.05, 0.85, 1]);
+    }
   }
   const fig = f.finish(L.size);
 
