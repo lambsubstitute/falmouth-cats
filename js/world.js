@@ -36,6 +36,13 @@ class Chunks {
   }
 }
 
+// Height a flat strip should sit at: the walking surface (quays included), and
+// the highest of it within a metre, so a strip never dips under a quay edge.
+function topAt(g, x, z) {
+  let y = g.heightAt(x, z);
+  for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.max(y, g.heightAt(x + ox, z + oz));
+  return y;
+}
 // A flat strip along points, draped on the ground, into a merger as triangles.
 function ribbon(M, g, pts, width, lift, color, { pier = false, step = 2 } = {}) {
   const L = pathLength(pts);
@@ -48,7 +55,7 @@ function ribbon(M, g, pts, width, lift, color, { pier = false, step = 2 } = {}) 
     const a = along(pts, Math.max(0, s - 0.6)), b = along(pts, Math.min(L, s + 0.6)), p = along(pts, s);
     let dx = b.x - a.x, dz = b.z - a.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
     const lx = p.x - dz * half, lz = p.z + dx * half, rx = p.x + dz * half, rz = p.z - dx * half;
-    const y = (x, z) => (pier ? PIER_Y : g.groundAt(x, z)) + lift;
+    const y = (x, z) => (pier ? PIER_Y : topAt(g, x, z)) + lift;
     rows.push([lx, y(lx, lz), lz, rx, y(rx, rz), rz]);
   }
   const col = new THREE.Color(color);
@@ -60,7 +67,7 @@ function ribbon(M, g, pts, width, lift, color, { pier = false, step = 2 } = {}) 
 }
 // A flat disc on the ground (road junctions).
 function disc(M, g, x, z, r, lift, color, seg = 14) {
-  const col = new THREE.Color(color), y = g.groundAt(x, z) + lift;
+  const col = new THREE.Color(color), y = topAt(g, x, z) + lift;
   for (let i = 0; i < seg; i++) {
     const a = (i / seg) * Math.PI * 2, b = ((i + 1) / seg) * Math.PI * 2;
     M.pos.push(x, y, z, x + Math.cos(b) * r, y, z + Math.sin(b) * r, x + Math.cos(a) * r, y, z + Math.sin(a) * r);
