@@ -35,6 +35,7 @@ A Christmas 2026 present for Susie, Steve, Lucy, Sophie and Alex. Stray cats hav
 - `js/rescue.js` is the rules, with no three.js in it, so tests play whole games in Node.
 - `js/setup.js` builds the rules-side world (terrain, houses, trees, nav graph). `js/world.js` and `js/landmarks.js` draw it.
 - `js/kit.js` and `js/figure.js` are copied from World Snaps.
+- `js/catmodel.js` builds each kind of cat once: a torso with chest, shoulders, thighs and neck, a wide head with cheeks, whisker pads, chin, a smiling mouth and big almond eyes, flat fur patches and tabby bands, toes, and a chest ruff and ear fur on fluffy kinds. Cats walk and trot, sit, stand, curl up asleep with their eyes shut, blink, twitch their ears, tilt their heads and now and then wash a paw while sitting.
 - `window.__cats` is a debug helper: `tp(x, z)`, `look(yaw, pitch, dist)`, `info()`.
 
 ## Deploying

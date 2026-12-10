@@ -2,7 +2,7 @@
 // built once and shared. A cat is body, head, two ears, a four-piece tail and four legs,
 // so it can walk, sit, look about and curl up asleep. Faces +z.
 import * as THREE from 'three';
-import { Merger, VC } from './merge.js';
+import { Merger, VC, U } from './merge.js';
 import { KIND } from './cats-data.js';
 import { mix, dark, pale } from './figure.js';
 import { glow, canvasTex } from './kit.js';
@@ -34,12 +34,23 @@ function parts(kindId) {
   const body = new Merger(), head = new Merger(), leg = new Merger();
 
   // ---------- body (origin at the ground, cat centre) ----------
-  body.sph(1, base, 0, 0.42, 0, 0.2 * fl, 0.2 * fl, 0.36, 16, 12);
-  body.sph(1, belly, 0, 0.36, 0.14, 0.15 * fl, 0.15, 0.18, 12, 8);            // chest
-  body.sph(1, base, 0, 0.46, -0.2, 0.2 * fl, 0.19, 0.2, 12, 8);                // haunches
-  if (k.pattern === 'stripes') for (let i = 0; i < 5; i++) {
-    const z = -0.24 + i * 0.12;
-    body.add(new THREE.TorusGeometry(0.205 * fl, 0.022, 5, 14, PI).toNonIndexed(), alt, 0, 0.42, z, [0, PI / 2, 0], [1, 1, 1]);
+  body.sph(1, base, 0, 0.42, 0, 0.185 * fl, 0.18 * fl, 0.35, 18, 12);                 // torso
+  body.sph(1, belly, 0, 0.34, 0.02, 0.15 * fl, 0.1, 0.27, 12, 8);                   // pale underside
+  body.sph(1, belly, 0, 0.4, 0.17, 0.14 * fl, 0.16, 0.16, 12, 8);                   // chest
+  body.sph(1, base, 0, 0.52, 0.24, 0.11 * fl, 0.12, 0.12, 12, 8);                   // neck
+  for (const sx of [-1, 1]) {
+    body.sph(1, base, sx * 0.075 * fl, 0.44, 0.17, 0.09 * fl, 0.12, 0.1, 10, 8);      // shoulders
+    body.sph(1, base, sx * 0.095 * fl, 0.4, -0.2, 0.11 * fl, 0.15, 0.15, 12, 8);      // thighs, so the back legs have haunches
+  }
+  if (fl > 1.1) for (let i = 0; i < 9; i++) {
+    // a fluffy ruff round the chest
+    const a = -1.1 + i * 0.275;
+    body.sph(0.06, i % 2 ? belly : pale(belly, 0.1), Math.sin(a) * 0.13 * fl, 0.47 - Math.abs(a) * 0.04, 0.27 + Math.cos(a) * 0.05, 1, 1.3, 0.8, 8, 6);
+  }
+  if (k.pattern === 'stripes') for (let i = 0; i < 6; i++) {
+    // tabby stripes: thin bands over the back and down the sides, not full hoops
+    const z = -0.27 + i * 0.1, r = 0.186 * fl * Math.sqrt(Math.max(0.2, 1 - (z / 0.35) ** 2));
+    body.add(new THREE.TorusGeometry(r, 0.016, 4, 14, PI * 0.8).toNonIndexed(), alt, 0, 0.42, z, [0, PI / 2, PI * 0.1 + (i % 2 ? 0.06 : -0.06)], [1, 1, 0.55]);
   }
   if (k.pattern === 'spots') for (let i = 0; i < 16; i++) {
     const a = (i * 2.4) % PI, z = -0.28 + (i % 6) * 0.11;
@@ -49,12 +60,14 @@ function parts(kindId) {
     const n = k.pattern === 'mottle' ? 10 : 4;
     for (let i = 0; i < n; i++) {
       const a = 0.4 + ((i * 1.7) % 2.4), z = -0.25 + ((i * 0.37) % 0.5), c = k.alt2 && i % 2 ? k.alt2 : alt;
-      body.sph(k.pattern === 'mottle' ? 0.08 : 0.12, c, Math.cos(a) * 0.16 * fl * (i % 2 ? 1 : -1), 0.42 + Math.sin(a) * 0.13, z, 1, 0.7, 1, 8, 6);
+      // flat patches lying on the fur: thin across, turned to follow the body's curve
+      const m = k.pattern === 'mottle', sx = i % 2 ? 1 : -1, r = m ? 0.08 : 0.12, zz = Math.sqrt(Math.max(0.15, 1 - (z / 0.35) ** 2));
+      body.add(U.sph(8, 6), c, Math.cos(a) * 0.178 * fl * sx * zz, 0.42 + Math.sin(a) * 0.172 * fl * zz, z, [0, 0, sx * (a - PI / 2) + (sx < 0 ? 0 : 0)], [r, 0.03, r * 1.2]);
     }
   }
   // collar with a bell
-  body.add(new THREE.TorusGeometry(0.135, 0.025, 6, 16).toNonIndexed(), k.wear === 'santa' ? '#2e7d3a' : '#d8303c', 0, 0.56, 0.25, [1.1, 0, 0]);
-  body.sph(0.035, '#f5c518', 0, 0.48, 0.36, 1, 1, 1, 8, 6);
+  body.add(new THREE.TorusGeometry(0.115 * fl, 0.022, 6, 16).toNonIndexed(), k.wear === 'santa' ? '#2e7d3a' : '#d8303c', 0, 0.55, 0.26, [1.1, 0, 0]);
+  body.sph(0.032, '#f5c518', 0, 0.47, 0.35, 1, 1, 1, 8, 6);
   if (k.wear === 'bowtie') { body.add(new THREE.ConeGeometry(0.06, 0.12, 4).toNonIndexed(), '#1d1d26', -0.05, 0.5, 0.37, [0, 0, PI / 2]); body.add(new THREE.ConeGeometry(0.06, 0.12, 4).toNonIndexed(), '#1d1d26', 0.05, 0.5, 0.37, [0, 0, -PI / 2]); }
   if (k.wear === 'ring') body.add(new THREE.TorusGeometry(0.27 * fl, 0.08, 8, 18).toNonIndexed(), '#ff4f8b', 0, 0.42, 0, [PI / 2, 0, 0]);
   if (k.wear === 'surf') for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2; body.sph(0.035, ['#ff6f3c', '#ffe14d', '#ff4f8b'][i % 3], Math.cos(a) * 0.13, 0.56 + Math.sin(a) * 0.04, 0.24 + Math.sin(a) * 0.12, 1, 1, 1, 6, 4); }
@@ -63,29 +76,40 @@ function parts(kindId) {
   // ---------- legs ----------
   const legCol = k.pattern === 'tuxedo' ? alt : pointsCol;
   // one leg, pivoting at the hip; each cat has four copies so they can step one at a time
-  leg.cyl(0.055, 0.06, 0.4, pointsCol === base ? base : alt, 0, -0.38, 0, 8);
-  leg.sph(0.07, legCol, 0, -0.37, 0.03, 1, 0.6, 1.3, 8, 6);
+  leg.cyl(0.06, 0.042, 0.4, pointsCol === base ? base : alt, 0, -0.38, 0, 8);
+  leg.sph(0.06, legCol, 0, -0.36, 0.025, 1, 0.55, 1.25, 10, 6);
+  for (const tx of [-0.022, 0, 0.022]) leg.sph(0.018, dark(legCol, 0.12), tx, -0.37, 0.085, 1, 0.7, 0.7, 6, 4);   // toes
 
   // ---------- head (origin at the neck) ----------
   const ear = k.ears || 1, eyeY = 0.11, H = (fn) => fn(head), ears = [];
-  head.sph(0.2 * fl, base, 0, 0.08, 0.1, 1.08, 0.95, 1, 16, 12);
+  head.sph(0.2 * fl, base, 0, 0.09, 0.1, 1.1, 0.9, 0.95, 18, 12);
+  // cheeks make the face wide and round, as a cat's is
+  for (const sx of [-1, 1]) head.sph(0.11 * fl, base, sx * 0.1, 0.01, 0.16, 1, 0.78, 0.85, 12, 8);
   const mask = k.pattern === 'points' ? alt : k.pattern === 'tuxedo' ? alt : pale(base, 0.35);
-  head.sph(0.06, mask, -0.045, 0.02, 0.27, 1.1, 0.85, 0.9, 10, 8);
-  head.sph(0.06, mask, 0.045, 0.02, 0.27, 1.1, 0.85, 0.9, 10, 8);
+  // a fluffier (bigger) head pushes the face forward, so the eyes and nose stay on its surface
+  const dz = 0.19 * (fl - 1);
+  head.push(0, 0, dz);
   if (k.pattern === 'points') head.sph(0.13, alt, 0, 0.05, 0.2, 1, 0.9, 0.7, 10, 8);
-  head.sph(0.025, '#f08a9a', 0, 0.06, 0.315, 1.3, 0.8, 0.8, 8, 6);
+  head.sph(0.055, mask, -0.042, 0.02, 0.27, 1.1, 0.85, 0.9, 10, 8);              // whisker pads
+  head.sph(0.055, mask, 0.042, 0.02, 0.27, 1.1, 0.85, 0.9, 10, 8);
+  head.sph(0.04, mask, 0, -0.035, 0.25, 1, 0.8, 0.9, 8, 6);                        // chin
+  head.sph(0.025, '#f08a9a', 0, 0.06, 0.315, 1.3, 0.75, 0.8, 8, 6);                 // nose
+  const line = dark(mask, 0.55);
+  head.rod([0, 0.045, 0.318], [0, 0.015, 0.322], 0.004, line);                     // the little mouth under the nose
+  for (const sx of [-1, 1]) { head.rod([0, 0.015, 0.322], [sx * 0.018, 0.005, 0.318], 0.004, line); head.rod([sx * 0.018, 0.005, 0.318], [sx * 0.036, 0.016, 0.308], 0.004, line); }
   const earCol = k.pattern === 'points' || k.pattern === 'tuxedo' ? (k.pattern === 'points' ? alt : base) : base;
   for (const sx of [-1, 1]) {
     // each ear is its own piece, hinged at its base, so it can twitch and turn
-    const E = new Merger(), h = 0.16 * ear;
-    E.add(new THREE.ConeGeometry(0.075 * ear, h, 4).toNonIndexed(), earCol, 0, h / 2, 0);
-    E.add(new THREE.ConeGeometry(0.045 * ear, 0.1 * ear, 4).toNonIndexed(), '#f4a7b4', -sx * 0.005, h / 2 - 0.005, 0.02);
-    if (k.tufts) E.add(new THREE.ConeGeometry(0.02, 0.09, 4).toNonIndexed(), dark(base, 0.4), sx * 0.02, h + 0.03, 0);
-    ears.push({ geo: E.geometry(), x: sx * 0.11, y: 0.25 - h / 2, z: 0.08, sx });
-    // eyes: coloured, with a slit and a shine
-    head.sph(0.052, k.eyes, sx * 0.085, eyeY, 0.25, 1, 1.15, 0.55, 12, 10);
-    head.sph(0.018, '#141014', sx * 0.085, eyeY, 0.276, 0.6, 1.9, 0.4, 8, 6);
-    head.sph(0.012, '#ffffff', sx * 0.085 + 0.016, eyeY + 0.025, 0.28, 1, 1, 0.5, 6, 4);
+    const E = new Merger(), h = 0.18 * ear;
+    E.add(new THREE.ConeGeometry(0.085 * ear, h, 4).toNonIndexed(), earCol, 0, h / 2, 0, [0, PI / 4, 0], [1, 1, 0.55]);
+    E.add(new THREE.ConeGeometry(0.055 * ear, 0.12 * ear, 4).toNonIndexed(), '#f4a7b4', -sx * 0.004, h / 2 - 0.01, 0.022, [0, PI / 4, 0], [1, 1, 0.3]);
+    if (k.tufts) E.add(new THREE.ConeGeometry(0.02, 0.09, 4).toNonIndexed(), dark(base, 0.4), 0, h + 0.03, 0);
+    if (fl > 1.1) for (const dx of [-0.02, 0.015]) E.add(new THREE.ConeGeometry(0.012, 0.07, 4).toNonIndexed(), '#ffffff', dx, h * 0.35, 0.03, [0.3, 0, sx * 0.2]);   // fur in the ears
+    ears.push({ geo: E.geometry(), x: sx * 0.12 * fl, y: 0.08 + 0.16 * fl - h / 2, z: 0.07, sx });
+    // eyes: big and almond shaped, with a slit and a shine
+    head.sph(0.058, k.eyes, sx * 0.088, eyeY, 0.245, 1.1, 1.05, 0.55, 14, 10);
+    head.sph(0.02, '#141014', sx * 0.088, eyeY, 0.273, 0.55, 1.9, 0.4, 8, 6);
+    head.sph(0.013, '#ffffff', sx * 0.088 + 0.018, eyeY + 0.024, 0.279, 1, 1, 0.5, 6, 4);
     for (const dy of [-0.012, 0.012]) head.rod([sx * 0.07, 0.03 + dy, 0.29], [sx * 0.26, 0.05 + dy * 3, 0.26], 0.004, '#ffffff');
   }
   if (k.pattern === 'stripes') for (const sx of [-1, 0, 1]) head.add(new THREE.BoxGeometry(0.018, 0.08, 0.03).toNonIndexed(), alt, sx * 0.035, 0.23, 0.24, [0.6, 0, sx * 0.3]);
@@ -135,6 +159,8 @@ function parts(kindId) {
       break;
   }
 
+  head.pop();
+
   // ---------- tail (origin at its root) ----------
   const tc = k.pattern === 'points' ? alt : base, tipC = k.pattern === 'tuxedo' ? base : k.pattern === 'stripes' ? alt : tc;
   const tailR = k.id === 'sphynx' ? 0.03 : 0.045 * fl;
@@ -150,7 +176,11 @@ function parts(kindId) {
     tails.push(M.geometry());
   });
 
-  const out = { body: body.geometry(), head: head.geometry(), tails, leg: leg.geometry(), ears, hat: ['pirate', 'sailor', 'souwester', 'beret'].includes(k.wear), size: k.size || 1 };
+  // eyelids, in the head's colour, hinged at the top of each eye so the cat can blink and sleep
+  const lid = new Merger();
+  lid.sph(0.064, k.pattern === 'points' ? alt : k.pattern === 'tuxedo' && k.wear !== 'pirate' ? base : base, 0, -0.062, 0, 1.12, 1, 0.62, 12, 8);
+  lid.rod([-0.06, -0.12, 0.035], [0.06, -0.12, 0.035], 0.005, '#1a1416');          // the closed eye's line
+  const out = { body: body.geometry(), head: head.geometry(), tails, leg: leg.geometry(), ears, lid: lid.geometry(), eyeY, dz, hat: ['pirate', 'sailor', 'souwester', 'beret'].includes(k.wear), size: k.size || 1 };
   cache.set(kindId, out);
   return out;
 }
@@ -194,6 +224,8 @@ export function makeCat(kindId, seed = Math.random()) {
   let flick = 0, flickT = 2 + seed * 4;
   // ears: resting tilt outwards; twitch (one ear at a time) and swivel (both turn back to listen)
   const ears = P.ears.map((e) => { const m = mk(e.geo, head, e.x, e.y, e.z); m.rotation.set(-0.1, 0, -e.sx * 0.3); return { m, sx: e.sx, tw: 0 }; });
+  const lids = [-1, 1].map((sx) => { const m = mk(P.lid, head, sx * 0.088, P.eyeY + 0.062, 0.25 + P.dz); m.castShadow = false; m.scale.y = 0.01; m.visible = false; return m; });
+  let blink = 0, blinkT = 1 + seed * 3, groom = 0, groomT = 4 + seed * 6;
   let earT = 1 + seed * 3, swivel = 0, swivelT = 4 + seed * 5, tilt = 0, tiltT = 3 + seed * 4;
   // legs: left front, right front, left back, right back
   const legs = [[-1, 0.22], [1, 0.22], [-1, -0.22], [1, -0.22]].map(([sx, z]) => mk(P.leg, body, sx * 0.11, 0.38, z));
@@ -239,16 +271,23 @@ export function makeCat(kindId, seed = Math.random()) {
         bodyPitch = -0.55; bodyY = -0.06; bk = -1.25; fr = 0.15; tUp = -0.7; tCurl = 0; tBend = 0.35; tAmp = 0.18; tSpeed = 0.9;   // tail lies on the ground, curving round
         lookT -= dt; if (lookT < 0) { lookT = 1.5 + Math.random() * 3; look = (Math.random() - 0.5) * 1.4; }
         hy = look; hx = 0.35;
+        // now and then a sitting cat lifts a paw and gives it a wash
+        groomT -= dt; if (groomT < 0) { groomT = 6 + Math.random() * 8; groom = 2.5; }
       } else if (mode === 'sleep') {
         bodyY = -0.26; bk = -1.4; fr = 1.4; hx = 0.55; hy = 0.5; tAmp = 0.04; tSpeed = 0.5; tUp = -1.35; tCurl = 0; tBend = 0.95;   // laid down and wrapped round the body, barely moving
       } else {
         lookT -= dt; if (lookT < 0) { lookT = 1 + Math.random() * 2.5; look = (Math.random() - 0.5) * 1.6; }
         hy = look;
       }
+      groom = mode === 'sit' ? Math.max(0, groom - dt) : 0;
+      const g = Math.min(1, groom * 3, (2.5 - groom) * 3);         // eases in and out of the wash
+      if (g > 0) { hx += (0.75 - hx) * g + Math.sin(t * 9) * 0.08 * g; hy *= 1 - g; hy += 0.25 * g; }
       body.rotation.x += (bodyPitch - body.rotation.x) * k;
       body.position.y += (bodyY - body.position.y) * k;
       legs.forEach((l, i) => {
-        const want = stride ? stride[i].a : i < 2 ? fr : bk, kk = stride ? 1 - Math.exp(-dt * 30) : k;
+        let want = stride ? stride[i].a : i < 2 ? fr : bk;
+        if (i === 1 && g > 0) want += (-1.7 - want) * g + Math.sin(t * 9 + 1) * 0.12 * g;    // the washing paw, up to the mouth
+        const kk = stride ? 1 - Math.exp(-dt * 30) : k;
         l.rotation.x += (want - l.rotation.x) * kk;
         l.position.y += ((stride ? 0.38 + stride[i].lift : 0.38) - l.position.y) * kk;
       });
@@ -292,6 +331,12 @@ export function makeCat(kindId, seed = Math.random()) {
         seg.rotation.z += (tBend + Math.sin(w) * tAmp * gain + (i >= 2 ? fk * (i - 1) * 0.5 : 0) - seg.rotation.z) * Math.min(1, dt * 12);
         seg.rotation.x += ((i === 0 ? tUp : 0) + (i === 3 ? tCurl : i === 2 ? tCurl * 0.4 : 0) + Math.sin(w * 0.5 + 1) * 0.05 - seg.rotation.x) * Math.min(1, dt * 6);
       });
+      // blinks: a slow, quick close now and then; shut when asleep; half shut when washing
+      blinkT -= dt;
+      if (blinkT < 0) { blinkT = 2 + Math.random() * 4; blink = 1; }
+      blink = Math.max(0, blink - dt * 7);
+      const shut = mode === 'sleep' ? 1 : Math.max(Math.sin(blink * Math.PI), g * 0.6);
+      for (const l of lids) { l.scale.y += (0.01 + 0.99 * shut - l.scale.y) * Math.min(1, dt * 25); l.visible = l.scale.y > 0.08; }
       if (mode === 'sleep') { body.scale.y = 1 + Math.sin(t * 1.8) * 0.03; }
       else body.scale.y = 1;
       if (zzz) { zzz.visible = free && mode === 'sleep'; zzz.position.y = 0.6 + ((t * 0.3) % 1) * 0.6; zzz.material.opacity = 1; }
