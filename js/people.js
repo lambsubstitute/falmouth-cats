@@ -1,17 +1,22 @@
 // The family as 3D characters, built on figure.js (the same figure as World Snaps).
-// PLACEHOLDER LOOKS: each person wears a Christmas jumper in their own colour.
-// Swap in the real looks per person in LOOKS when the family send them.
+// The family, from their photos: hair, glasses and sunglasses as they really are,
+// each in a Christmas jumper in their own colour. No bobble hats, so the hair shows.
 import * as THREE from 'three';
 import { makeFigure, lock, ball, lathe, ring, V, PI, dark, pale } from './figure.js';
 import { canvasTex, texMat, textSprite } from './kit.js';
 import { FAMILY } from './family.js';
 
 export const LOOKS = {
-  susie: { woman: true, skin: '#f3d0b6', hair: '#8a5a33', style: 'bob', legs: '#2c3e66', shoes: '#ffffff', iris: '#4a7a3a', size: 0.93 },
-  steve: { woman: false, skin: '#eec6a2', hair: '#5b4636', style: 'short', legs: '#3b4b5e', shoes: '#33302e', iris: '#4a6f99', size: 1.0, beard: false },
-  lucy: { woman: true, skin: '#f6d5bf', hair: '#d9b36a', style: 'long', legs: '#26324d', shoes: '#ff7fa8', iris: '#5a86b8', size: 0.92 },
-  sophie: { woman: true, skin: '#f3cdb2', hair: '#6b3e22', style: 'pony', legs: '#1f2a3d', shoes: '#ffffff', iris: '#6a4a2a', size: 0.91 },
-  alex: { woman: false, skin: '#f0c8a8', hair: '#3a2a1e', style: 'messy', legs: '#384a3a', shoes: '#2f7fd6', iris: '#4a6f99', size: 0.97 },
+  // blonde, shoulder length with a side fringe; tortoiseshell sunglasses
+  susie: { woman: true, skin: '#f1cdb4', hair: '#dcc595', style: 'bob', len: -0.55, legs: '#2c3e66', shoes: '#ffffff', iris: '#5a7a8a', size: 0.93, shades: '#5a3a22', lens: '#3a2a22' },
+  // short silver-grey hair, a touch of stubble, black wraparound sunglasses
+  steve: { woman: false, skin: '#efc2a2', hair: '#cfcfca', style: 'short', legs: '#3b4b5e', shoes: '#33302e', iris: '#4a6f99', size: 1.0, stubble: '#dcc0ab', shades: '#1c1c20', lens: '#1c1c22', wrap: true },
+  // long, wavy, dark auburn with a purple tint; round dark-framed glasses
+  lucy: { woman: true, skin: '#f4d6c4', hair: '#5e3232', tint: '#6b4a78', style: 'long', waves: true, legs: '#26324d', shoes: '#ff7fa8', iris: '#7a8a5a', size: 0.92, specs: '#2a2224' },
+  // long, straight, light golden brown, parted in the middle
+  sophie: { woman: true, skin: '#f6d8c6', hair: '#b4825a', style: 'long', part: true, len: -1.0, legs: '#1f2a3d', shoes: '#ffffff', iris: '#6a7a5a', size: 0.91 },
+  // a mop of brown curls; black sunglasses
+  alex: { woman: false, skin: '#f0c9ab', hair: '#5b3a26', style: 'curly', legs: '#384a3a', shoes: '#2f7fd6', iris: '#6a4a2a', size: 0.99, shades: '#1e1e22', lens: '#222228' },
 };
 
 // Knitted Christmas jumper: a snowflake band and a reindeer row on the person's colour.
@@ -35,7 +40,20 @@ function jumperTex(colour) {
 
 function hairdo(f, L) {
   const h = L.hair, hl = pale(h, 0.12), hd = dark(h, 0.15);
-  f.scalp(h, { hairline: L.style === 'short' || L.style === 'messy' ? 1.0 : 1.15, tilt: -0.42, back: 2.05 });
+  f.scalp(h, { hairline: L.style === 'short' || L.style === 'messy' || L.style === 'curly' ? 1.0 : 1.15, tilt: -0.42, back: 2.05 });
+  if (L.style === 'curly') {
+    // a mop of curls: piled on top, over the forehead and round the back
+    const R = (i) => Math.sin(i * 12.9898) * 0.5 + 0.5;
+    for (let i = 0; i < 46; i++) {
+      const az = -180 + (i * 137.5) % 360, el = 18 + R(i) * 70, front = Math.abs(az) < 60;
+      if (front && el < 40) continue;
+      if (!front && el < 30) continue;
+      f.curl(az, el, 0.4 + (el > 60 ? 0.05 : 0.02), 0.075 + R(i + 3) * 0.03, [h, hl, hd][i % 3]);
+    }
+    for (let i = 0; i < 7; i++) f.curl(-45 + i * 15, 48 + (i % 2) * 6, 0.44, 0.07, [hl, h][i % 2]);     // curls falling over the forehead
+    for (let i = 0; i < 12; i++) f.curl(105 + i * 13.5, -2 + (i % 3) * 12, 0.41, 0.07, [hd, h][i % 2]);    // down the back to the neck
+    return;
+  }
   if (L.style === 'short' || L.style === 'messy') {
     for (let i = 0; i < 13; i++) {
       const az = -70 + i * 11.5, m = L.style === 'messy' ? 0.03 * Math.sin(i * 2.3) : 0;
@@ -46,16 +64,22 @@ function hairdo(f, L) {
   }
   // fringe and sides
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+    if (L.part) { f.strand([[3 * s, 80, 0.4], [30 * s, 62 - i * 4, 0.43], [62 * s, 30 - i * 6, 0.445], [76 * s + 3 * i * s, -4, 0.44], [74 * s + 5 * i * s, -34, 0.46]], [0.028, 0.06, 0.064, 0.06, 0.04], [h, hl, hd, h][i], 18); continue; }
     f.strand([[-6 + 7 * s, 50 + i * 9, 0.395], [28 * s, 44 + i * 7, 0.44], [58 * s, 20 + i * 8, 0.445], [74 * s + 4 * i * s, -4, 0.44], [72 * s + 6 * i * s, L.style === 'bob' ? -22 : -30, 0.46]], [0.028, 0.06, 0.064, 0.06, 0.04], [h, hl, hd, h][i], 18);
   }
-  const len = L.style === 'bob' ? -0.42 : L.style === 'long' ? -0.85 : -0.2;
+  const len = L.len || (L.style === 'bob' ? -0.42 : L.style === 'long' ? -0.85 : -0.2);
   if (L.style === 'pony') {
     f.H(ball(0.07, 10, 8), hd, 0, 0.12, -0.4);
     f.H(lock([V(0, 0.12, -0.42), V(0, 0.02, -0.56), V(0, -0.3, -0.58), V(0, -0.6, -0.5)], [0.08, 0.1, 0.08, 0.02], 20, 9), h);
   }
-  for (let i = 0; i < 10; i++) {
-    const az = 100 + 160 * i / 9, a = az * PI / 180;
-    f.H(lock([V(Math.sin(a) * 0.36, 0.1, Math.cos(a) * 0.36), V(Math.sin(a) * 0.43, -0.12, Math.cos(a) * 0.43), V(Math.sin(a) * 0.38, len, Math.cos(a) * 0.4)], [0.08, 0.1, 0.03], 16, 8), [h, hl, hd][i % 3]);
+  const cols = L.tint ? [h, hl, L.tint, hd] : [h, hl, hd];
+  for (let i = 0; i < (L.waves ? 14 : 10); i++) {
+    const n = L.waves ? 13 : 9, az = 100 + 160 * i / n, a = az * PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    // waves: each lock zigzags in and out as it falls, and sits a little fuller
+    const pts = L.waves
+      ? [0.1, -0.12, -0.32, -0.52, -0.72, len].map((y, j) => { const r = 0.4 + (j ? 0.06 : 0) + (j % 2 ? 0.05 : -0.01) + j * 0.008; return V(sn * r + (j % 2 ? 0.03 : -0.03) * c, y, c * r); })
+      : [V(sn * 0.36, 0.1, c * 0.36), V(sn * 0.43, -0.12, c * 0.43), V(sn * 0.38, len, c * 0.4)];
+    f.H(lock(pts, L.waves ? [0.08, 0.1, 0.1, 0.09, 0.07, 0.03] : [0.08, 0.1, 0.03], 16, 8), cols[i % cols.length]);
   }
 }
 
@@ -71,10 +95,13 @@ export function makePerson(id) {
   f.sleeves(who.colour, { cuff: dark(who.colour, 0.15) });
   f.face({ iris: L.iris, brow: dark(L.hair, 0.2), browW: L.woman ? 0.015 : 0.022, lashes: L.woman, mouth: 'grin', mouthW: 0.11, lips: L.woman ? '#d0606f' : undefined });
   hairdo(f, L);
-  // a bobble hat for Christmas
-  f.H(new THREE.SphereGeometry(0.43, 24, 12, 0, PI * 2, 0, PI / 2.1), pale(who.colour, 0.55), 0, 0.12, -0.02, [-0.2, 0, 0]);
-  f.H(ring(0.4, 0.05, 30), '#ffffff', 0, 0.12, 0.0, [PI / 2 - 0.2, 0, 0]);
-  f.H(ball(0.12, 12, 10), '#ffffff', 0, 0.56, -0.1);
+  if (L.stubble) f.beard(L.stubble, { thick: 0.004, drop: 0, cheek: -0.08 });
+  if (L.specs) f.glasses(L.specs, { r: 0.095, t: 0.016, square: 1 });
+  if (L.shades) {
+    // sunglasses: a frame with dark lenses; Steve's wrap round
+    f.glasses(L.shades, { r: L.wrap ? 0.1 : 0.094, t: 0.018, square: L.wrap ? 0.7 : 0.85 });
+    for (const sx of [-1, 1]) f.F(new THREE.CircleGeometry(L.wrap ? 0.1 : 0.094, 24), L.lens, 0.138 * sx, 0.03, 0.4, [0, 0.2 * sx, 0], [1.05, L.wrap ? 0.7 : 0.85, 1]);
+  }
   const fig = f.finish(L.size);
 
   // Root faces +z; the figure is about 2 m tall. Add walking on top of its idle animation.
