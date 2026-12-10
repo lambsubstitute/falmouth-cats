@@ -1,0 +1,382 @@
+// Builds Falmouth in 3D from the rules-side world: ground, sea, roads, houses,
+// trees, Christmas lights and the far shores. Landmarks come from landmarks.js.
+import * as THREE from 'three';
+import { mat, canvasTex, texMat } from './kit.js';
+import { Merger, VC } from './merge.js';
+import { T, RES, WATER_Y, PIER_Y } from './terrain.js';
+import { along, pathLength, rng } from './geom.js';
+import { PATHS, LIGHT_STREETS, SHOP_STREETS } from './sights.js';
+import { buildLandmarks } from './landmarks.js';
+
+const C = {
+  grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', quay: '#bdb5a8',
+  seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#cdb99c', path: '#e6d3a3', line: '#f4f1e8',
+};
+const roadMat = mat('#ffffff', { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+const markMat = mat('#ffffff', { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+
+// Chunks of merged geometry, so the camera can skip what is off screen.
+class Chunks {
+  constructor(size = 110) { this.size = size; this.map = new Map(); }
+  at(x, z) {
+    const k = `${Math.floor(x / this.size)},${Math.floor(z / this.size)}`;
+    if (!this.map.has(k)) this.map.set(k, new Merger());
+    return this.map.get(k);
+  }
+  addTo(scene, material = VC, shadow = true) {
+    for (const m of this.map.values()) if (!m.empty) scene.add(m.mesh(material, shadow));
+  }
+}
+
+// A flat strip along points, draped on the ground, into a merger as triangles.
+function ribbon(M, g, pts, width, lift, color, { pier = false, step = 2 } = {}) {
+  const L = pathLength(pts);
+  if (L < 0.1) return;
+  const n = Math.max(1, Math.ceil(L / step)), half = width / 2;
+  const rows = [];
+  for (let i = 0; i <= n; i++) {
+    const s = (i / n) * L;
+    // direction: average around the point, so corners get a mitred join
+    const a = along(pts, Math.max(0, s - 0.6)), b = along(pts, Math.min(L, s + 0.6)), p = along(pts, s);
+    let dx = b.x - a.x, dz = b.z - a.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    const lx = p.x - dz * half, lz = p.z + dx * half, rx = p.x + dz * half, rz = p.z - dx * half;
+    const y = (x, z) => (pier ? PIER_Y : g.groundAt(x, z)) + lift;
+    rows.push([lx, y(lx, lz), lz, rx, y(rx, rz), rz]);
+  }
+  const col = new THREE.Color(color);
+  for (let i = 1; i < rows.length; i++) {
+    const [a0, a1, a2, b0, b1, b2] = rows[i - 1], [c0, c1, c2, d0, d1, d2] = rows[i];
+    M.pos.push(a0, a1, a2, c0, c1, c2, b0, b1, b2, b0, b1, b2, c0, c1, c2, d0, d1, d2);
+    for (let k = 0; k < 6; k++) { M.nor.push(0, 1, 0); M.col.push(col.r, col.g, col.b); }
+  }
+}
+// A flat disc on the ground (road junctions).
+function disc(M, g, x, z, r, lift, color, seg = 14) {
+  const col = new THREE.Color(color), y = g.groundAt(x, z) + lift;
+  for (let i = 0; i < seg; i++) {
+    const a = (i / seg) * Math.PI * 2, b = ((i + 1) / seg) * Math.PI * 2;
+    M.pos.push(x, y, z, x + Math.cos(b) * r, y, z + Math.sin(b) * r, x + Math.cos(a) * r, y, z + Math.sin(a) * r);
+    for (let k = 0; k < 3; k++) { M.nor.push(0, 1, 0); M.col.push(col.r, col.g, col.b); }
+  }
+}
+
+export function buildWorld(scene, W) {
+  const { MAP, terrain: g, houses, trees } = W;
+  const updaters = [];
+
+  // ---------- ground ----------
+  {
+    const step = 4, nx = Math.floor((g.W - 1) / step) + 1, nz = Math.floor((g.H - 1) / step) + 1;
+    const pos = new Float32Array(nx * nz * 3), colr = new Float32Array(nx * nz * 3);
+    const c = new THREE.Color(), tmp = new THREE.Color();
+    const cols = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, new THREE.Color(v)]));
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const gi = i * step, gj = j * step, k = gj * g.W + gi, v = j * nx + i;
+      const y = g.h[k];
+      pos[v * 3] = g.cx(gi); pos[v * 3 + 1] = y; pos[v * 3 + 2] = g.cz(gj);
+      const t = g.type[k];
+      // steepness from the neighbours: cliffs are rock
+      const kr = gj * g.W + Math.min(g.W - 1, gi + step), kd = Math.min(g.H - 1, gj + step) * g.W + gi;
+      const steep = Math.max(Math.abs(g.h[kr] - y), Math.abs(g.h[kd] - y)) / (step * RES);
+      if (t === T.SEA || (t === T.PIER && g.seaUnder[k])) {
+        c.copy(cols.seabed).lerp(cols.deep, Math.min(1, Math.max(0, (-y - 0.8) / 2.6)));
+      } else if (t === T.BEACH) {
+        c.copy(cols.sand).lerp(cols.wetsand, Math.max(0, Math.min(1, (0.1 - y) / 0.6)));
+      } else if (t === T.PARK) c.copy(cols.park);
+      else if (t === T.PIER) c.copy(cols.quay);
+      else if (t === T.POND) c.copy(cols.seabed);
+      else c.copy(cols.grass);
+      if (steep > 0.6 && t !== T.PIER) c.lerp(cols.rock, Math.min(1, (steep - 0.6) * 1.2));
+      // a little variety so big lawns don't look flat
+      const n = (Math.sin(gi * 0.13 + gj * 0.07) + Math.sin(gi * 0.05 - gj * 0.11)) * 0.025;
+      tmp.copy(c).offsetHSL(0, 0, n);
+      colr[v * 3] = tmp.r; colr[v * 3 + 1] = tmp.g; colr[v * 3 + 2] = tmp.b;
+    }
+    const idx = [];
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, cc = a + nx, d = cc + 1;
+      idx.push(a, cc, b, b, cc, d);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const ground = new THREE.Mesh(geo, VC);
+    ground.receiveShadow = true;
+    scene.add(ground);
+    // the sea floor beyond the map edges
+    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000), mat(C.deep));
+    skirt.rotation.x = -Math.PI / 2; skirt.position.y = -4.6;
+    scene.add(skirt);
+  }
+
+  // ---------- sea ----------
+  const waterTex = canvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(160,215,245,0.9)'; c.lineWidth = 3; c.lineCap = 'round';
+    for (let i = 0; i < 10; i++) for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+      const yy = (i * 37) % h + oy, xx = (i * 53) % w + ox;
+      c.beginPath(); c.moveTo(xx, yy); c.quadraticCurveTo(xx + 10, yy - 6, xx + 22, yy); c.stroke();
+    }
+  }, 300, 300);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), texMat(waterTex, { color: '#4fb0e6', transparent: true, opacity: 0.8, depthWrite: false }));
+  sea.rotation.x = -Math.PI / 2; sea.position.y = WATER_Y; sea.renderOrder = 1;
+  scene.add(sea);
+  updaters.push((dt, t) => { waterTex.offset.set(t * 0.004, t * 0.0025); });
+
+  // ---------- roads, pavements and paths ----------
+  {
+    const pave = new Merger(), tar = new Merger(), marks = new Merger();
+    const nodeW = new Map();
+    for (const r of MAP.roads) {
+      const pts = r.n.map((i) => MAP.nodes[i]);
+      const cobbled = SHOP_STREETS.has(r.name) && r.w < 8;
+      ribbon(pave, g, pts, r.w + 1.2, 0.05, C.pave);
+      ribbon(tar, g, pts, r.w - 1.6, 0.08, cobbled ? C.cobble : C.tarmac);
+      for (const i of [r.n[0], r.n[r.n.length - 1]]) nodeW.set(i, Math.max(nodeW.get(i) || 0, r.w));
+      for (const i of r.n.slice(1, -1)) nodeW.set(i, Math.max(nodeW.get(i) || 0, r.w));
+      if (r.w >= 7 && !cobbled) {
+        // dashed centre line
+        const L = pathLength(pts);
+        for (let s = 2; s + 1.6 < L; s += 4.5) {
+          const a = along(pts, s), b = along(pts, s + 1.6);
+          ribbon(marks, g, [[a.x, a.z], [b.x, b.z]], 0.18, 0.1, C.line, { step: 4 });
+        }
+      }
+    }
+    for (const [i, w] of nodeW) {
+      const [x, z] = MAP.nodes[i];
+      disc(pave, g, x, z, w / 2 + 0.6, 0.05, C.pave);
+      disc(tar, g, x, z, w / 2 - 0.8, 0.08, C.tarmac);
+    }
+    for (const p of PATHS) if (!p.pier) ribbon(pave, g, p.pts, 2.6, 0.06, C.path);
+    scene.add(pave.mesh(roadMat, false), tar.mesh(roadMat, false), marks.mesh(markMat, false));
+  }
+
+  // ---------- piers, quays and pontoons ----------
+  {
+    const M = new Merger(), deck = new Merger();
+    const shapeOf = (pts) => { const s = new THREE.Shape(); pts.forEach(([x, z], i) => (i ? s.lineTo(x, -z) : s.moveTo(x, -z))); return s; };
+    for (const p of MAP.piers) {
+      if (p.closed) {
+        const geo = new THREE.ExtrudeGeometry(shapeOf(p.pts), { depth: PIER_Y + 3.5, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -3.5, 0).toNonIndexed();
+        M.add(geo, C.quay);
+        // bollards round the edge
+        for (let i = 0; i < p.pts.length - 1; i += 2) M.cyl(0.18, 0.22, 0.6, '#3a3d44', p.pts[i][0], PIER_Y, p.pts[i][1], 8);
+      } else {
+        ribbon(deck, g, p.pts, 2.6, 0, '#a77b52', { pier: true });
+        const L = pathLength(p.pts);
+        for (let s = 0; s < L; s += 3) {
+          const a = along(p.pts, s), dl = Math.hypot(a.dx, a.dz) || 1;
+          for (const side of [-1, 1]) M.cyl(0.14, 0.14, PIER_Y + 3.2, '#6b4a30', a.x - (a.dz / dl) * 1.2 * side, -3, a.z + (a.dx / dl) * 1.2 * side, 6);
+        }
+      }
+    }
+    for (const p of PATHS) if (p.pier) {
+      // where a pier path crosses open water, give it a wooden walkway too
+      const L = pathLength(p.pts);
+      for (let s = 0; s < L; s += 1.5) {
+        const a = along(p.pts, s);
+        const k = g.idx(a.x, a.z);
+        if (k >= 0 && g.seaUnder[k]) { const b = along(p.pts, Math.min(L, s + 1.6)); ribbon(deck, g, [[a.x, a.z], [b.x, b.z]], 3, 0.005, '#b0875c', { pier: true, step: 2 }); }
+      }
+    }
+    deck.add(new THREE.BoxGeometry(0.01, 0.01, 0.01).toNonIndexed(), '#000000');
+    scene.add(M.mesh(), deck.mesh(roadMat));
+  }
+
+  // ---------- houses ----------
+  {
+    const ch = new Chunks();
+    const R = rng(5);
+    for (const h of houses) {
+      const M = ch.at(h.x, h.z);
+      // sit on the lowest corner, and run the walls down out of sight
+      const c = Math.cos(h.rot), s = Math.sin(h.rot);
+      let base = Infinity;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const x = h.x + (a * h.w / 2) * c + (b * h.d / 2) * s, z = h.z - (a * h.w / 2) * s + (b * h.d / 2) * c;
+        base = Math.min(base, g.groundAt(x, z));
+      }
+      M.push(h.x, base, h.z, h.rot);
+      house(M, h, R);
+      M.pop();
+    }
+    ch.addTo(scene);
+  }
+
+  // ---------- trees ----------
+  scene.add(...treeMeshes(g, trees));
+
+  // ---------- hedge round the map edge ----------
+  {
+    const M = new Merger();
+    const edge = (x, z) => g.typeAt(x, z) !== T.SEA && g.typeAt(x, z) !== T.BEACH;
+    const run = (x0, z0, x1, z1) => {
+      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 3);
+      for (let i = 0; i < n; i++) {
+        const x = x0 + (x1 - x0) * (i + 0.5) / n, z = z0 + (z1 - z0) * (i + 0.5) / n;
+        if (!edge(x, z)) continue;
+        M.box(Math.abs(x1 - x0) > 1 ? 3.2 : 2.4, 2.2 + Math.sin(i * 1.7) * 0.3, Math.abs(x1 - x0) > 1 ? 2.4 : 3.2, i % 2 ? '#4f9a45' : '#57a64c', x, g.groundAt(x, z) - 0.3, z);
+      }
+    };
+    run(g.x0 + 1.5, g.z0 + 1.5, g.x1 - 1.5, g.z0 + 1.5);
+    run(g.x0 + 1.5, g.z1 - 1.5, g.x1 - 1.5, g.z1 - 1.5);
+    run(g.x0 + 1.5, g.z0 + 1.5, g.x0 + 1.5, g.z1 - 1.5);
+    run(g.x1 - 1.5, g.z0 + 1.5, g.x1 - 1.5, g.z1 - 1.5);
+    scene.add(M.mesh());
+  }
+
+  // ---------- far shores: Flushing across the harbour, the Roseland across the bay ----------
+  scene.add(farShores());
+
+  // ---------- Christmas lights over the shopping streets ----------
+  updaters.push(christmasLights(scene, MAP, g));
+
+  // ---------- landmarks ----------
+  const lm = buildLandmarks(scene, W);
+  updaters.push(lm.update);
+
+  return {
+    ...lm,
+    update(dt, t) { for (const u of updaters) u(dt, t); },
+  };
+}
+
+// One terraced house, front facing +z, in local space with y = 0 at its base.
+function house(M, h, R) {
+  const { w, d } = h, wallH = h.h + 1.2, y0 = -1.2;
+  M.box(w, wallH, d, h.color, 0, y0, 0);
+  M.box(w + 0.12, 0.5, d + 0.12, '#8c8578', 0, y0, 0);                  // plinth
+  M.box(w + 0.2, 0.18, d + 0.2, h.trim === '#ffffff' ? '#e9e4da' : h.trim, 0, h.h - 0.18, 0); // eaves band
+  const rh = Math.min(3.2, d * 0.38);
+  M.gable(w + 0.5, rh, d + 0.7, h.roof, 0, h.h, 0);
+  if (h.chimney) {
+    const cx = (h.seed < 0.5 ? -1 : 1) * (w / 2 - 0.7);
+    M.box(0.8, rh + 1, 0.9, '#a7614c', cx, h.h + rh * 0.3, 0);
+    M.cyl(0.13, 0.13, 0.35, '#b56a4f', cx - 0.15, h.h + rh * 1.3, 0, 6);
+    M.cyl(0.13, 0.13, 0.35, '#b56a4f', cx + 0.15, h.h + rh * 1.3, 0, 6);
+  }
+  const glass = '#3c5f86', frame = h.trim;
+  const cols = Math.max(2, Math.round(w / 2.6)), gap = w / cols;
+  for (const side of [1, -1]) {
+    const z = side * (d / 2 + 0.04);
+    for (let f = 0; f < h.floors; f++) {
+      const y = 0.9 + f * 2.9;
+      if (f === 0 && side === 1 && h.shop) {
+        // shopfront: a big window, an awning and a sign
+        M.box(w - 0.4, 2.5, 0.16, h.shop, 0, 0, z);
+        M.box(w - 1.8, 1.6, 0.2, '#9fd2ef', -0.4, 0.5, z);
+        M.box(1.0, 2.1, 0.22, '#3a2a22', w / 2 - 1.0, 0, z);
+        M.box(w - 0.2, 0.55, 0.3, h.shop, 0, 2.55, z + side * 0.05);
+        M.add(M.constructor.awning || (M.constructor.awning = new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, 0, Math.PI / 2).rotateZ(Math.PI / 2).toNonIndexed()), R() < 0.5 ? '#ffffff' : '#f3e3a8', 0, 2.45, z + 0.1, [0, 0, 0], [w - 0.6, 1, 1]);
+        continue;
+      }
+      for (let i = 0; i < cols; i++) {
+        const x = -w / 2 + gap * (i + 0.5);
+        if (f === 0 && side === 1 && i === Math.floor(cols / 2)) {
+          M.box(1.05, 2.15, 0.14, h.door, x, 0, z);                       // door
+          M.box(1.4, 0.12, 0.3, frame, x, 2.15, z);
+          if (h.seed > 0.55) M.add(M.constructor.wreath || (M.constructor.wreath = new THREE.TorusGeometry(0.26, 0.08, 6, 12).toNonIndexed()), '#2e7d3a', x, 1.55, z + side * 0.1);
+          continue;
+        }
+        M.box(1.05, 1.45, 0.12, frame, x, y, z);
+        M.box(0.82, 1.22, 0.16, glass, x, y + 0.11, z);
+        M.box(1.2, 0.12, 0.22, '#e8e2d6', x, y - 0.05, z);                // sill
+      }
+    }
+  }
+}
+
+function treeMeshes(g, trees) {
+  const kinds = {
+    round(M) { M.cyl(0.18, 0.26, 2.4, '#7a5536', 0, 0, 0, 7); M.sph(1.6, '#4f9e48', 0, 3.3, 0, 1, 0.9, 1, 9, 7); M.sph(1.1, '#5cae52', 0.7, 3.9, 0.3, 1, 0.9, 1, 8, 6); M.sph(1.0, '#478f41', -0.6, 3.7, -0.4, 1, 0.9, 1, 8, 6); },
+    pine(M) { M.cyl(0.16, 0.22, 1.6, '#6e4b30', 0, 0, 0, 6); M.cone(1.7, 2.6, '#2f7d4a', 0, 1.2, 0, 8); M.cone(1.35, 2.2, '#358a52', 0, 2.5, 0, 8); M.cone(0.95, 1.9, '#3c9658', 0, 3.6, 0, 8); },
+    palm(M) {
+      // a Cornish cabbage palm: thin trunk, a spiky green tuft
+      M.cyl(0.13, 0.2, 3.6, '#8a6a4a', 0, 0, 0, 6);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2, up = i % 2 ? 0.5 : 1.1;
+        M.rod([0, 3.5, 0], [Math.cos(a) * 1.2, 3.5 + up, Math.sin(a) * 1.2], 0.09, i % 3 ? '#5c9d3f' : '#6fb04a');
+      }
+    },
+  };
+  const out = [];
+  for (const [kind, build] of Object.entries(kinds)) {
+    const list = trees.filter((t) => t.kind === kind);
+    if (!list.length) continue;
+    const M = new Merger(); build(M);
+    const im = new THREE.InstancedMesh(M.geometry(), VC, list.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
+    list.forEach((t, i) => {
+      p.set(t.x, g.groundAt(t.x, t.z) - 0.1, t.z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot); s.setScalar(t.s);
+      im.setMatrixAt(i, m4.compose(p, q, s));
+      im.setColorAt(i, col.setHSL(0, 0, 0.88 + t.tint * 0.2));
+    });
+    im.castShadow = true; im.receiveShadow = true;
+    out.push(im);
+  }
+  return out;
+}
+
+function farShores() {
+  const M = new Merger();
+  const hills = (pts, c, y = -1) => {
+    for (const [x, z, r, h] of pts) M.sph(r, c, x, y, z, 1, h / r, 1, 14, 8);
+  };
+  // Flushing and Trefusis, across the harbour to the north
+  hills([[-420, -420, 120, 28], [-260, -380, 110, 22], [-110, -390, 100, 18], [40, -420, 120, 26], [190, -470, 140, 30], [-560, -330, 120, 34]], '#7fba63');
+  const R = rng(9);
+  for (let i = 0; i < 70; i++) {
+    const x = -470 + R() * 560, z = -300 - R() * 30 - Math.abs(x + 100) * 0.04;
+    M.box(5 + R() * 3, 5 + R() * 3, 5, ['#fbf6ea', '#f6e7c1', '#cfe5ec', '#f4d3d3', '#ffffff'][i % 5], x, 0, z - R() * 30);
+  }
+  // the Roseland across the bay, with St Anthony lighthouse on its point
+  hills([[620, -200, 160, 40], [700, 40, 170, 46], [720, 260, 140, 34], [560, -380, 160, 38], [880, 120, 200, 60]], '#86c06a');
+  M.cyl(3, 3.4, 12, '#ffffff', 600, 4, 300, 12);
+  M.cyl(3.6, 3.6, 1, '#2b2b33', 600, 16, 300, 12);
+  M.cyl(2.4, 2.4, 3, '#ffe9a0', 600, 17, 300, 12);
+  M.cone(3, 2.4, '#2b2b33', 600, 20, 300, 12);
+  M.box(14, 7, 9, '#ffffff', 612, 4, 304);
+  const m = M.mesh(VC, false);
+  return m;
+}
+
+// Strings of coloured bulbs zig-zagging over the shopping streets. Returns an updater that twinkles them.
+function christmasLights(scene, MAP, g) {
+  const wires = new Merger(), bulbs = [];
+  for (const r of MAP.roads) {
+    if (!LIGHT_STREETS.includes(r.name)) continue;
+    const pts = r.n.map((i) => MAP.nodes[i]), L = pathLength(pts);
+    for (let s = 3; s < L - 3; s += 7) {
+      const a = along(pts, s), b = along(pts, s + 3.5), al = Math.hypot(a.dx, a.dz) || 1, bl = Math.hypot(b.dx, b.dz) || 1;
+      const half = r.w / 2 + 1.4;
+      const P = [a.x - (a.dz / al) * half, a.z + (a.dx / al) * half], Q = [b.x + (b.dz / bl) * half, b.z - (b.dx / bl) * half];
+      const y0 = g.groundAt(P[0], P[1]) + 6, y1 = g.groundAt(Q[0], Q[1]) + 6;
+      const pts3 = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        pts3.push([P[0] + (Q[0] - P[0]) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 0.9, P[1] + (Q[1] - P[1]) * t]);
+      }
+      for (let i = 1; i < pts3.length; i++) wires.rod(pts3[i - 1], pts3[i], 0.025, '#2a2a30');
+      for (let i = 1; i < pts3.length; i++) bulbs.push(pts3[i]);
+    }
+  }
+  if (!bulbs.length) return () => {};
+  scene.add(wires.mesh(VC, false));
+  const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), bulbs.length);
+  const COLS = ['#ff3b4f', '#ffd23f', '#3fd2ff', '#5fe36b', '#ff8ad8'].map((c) => new THREE.Color(c));
+  const m4 = new THREE.Matrix4();
+  bulbs.forEach((p, i) => { im.setMatrixAt(i, m4.makeTranslation(p[0], p[1], p[2])); im.setColorAt(i, COLS[i % COLS.length]); });
+  scene.add(im);
+  let acc = 0, phase = 0;
+  const dim = new THREE.Color();
+  return (dt) => {
+    acc += dt;
+    if (acc < 0.6) return;
+    acc = 0; phase++;
+    for (let i = 0; i < bulbs.length; i++) im.setColorAt(i, (i + phase) % 4 === 0 ? dim.copy(COLS[i % COLS.length]).multiplyScalar(0.35) : COLS[i % COLS.length]);
+    im.instanceColor.needsUpdate = true;
+  };
+}

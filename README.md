@@ -1,0 +1,15 @@
+# The Falmouth Cat Rescue
+
+A Christmas 2026 present for Susie, Steve, Lucy, Sophie and Alex: rescue the stray cats of Falmouth. See `DESIGN.md`.
+
+Run it locally:
+
+```
+python3 -m http.server 8820
+```
+
+then open http://localhost:8820/.
+
+Tests: `npm test`. Rebuild the map from OpenStreetMap data: `npm run map`.
+
+Map data © OpenStreetMap contributors, ODbL.

@@ -1,0 +1,1 @@
+{ "name": "falmouth-cats", "private": true, "type": "module", "scripts": { "test": "node --test tests/*.test.js", "map": "python3 tools/build_map.py" } }

@@ -1,0 +1,19 @@
+// Builds the rules-side world: terrain, houses, the walking network.
+// Shared by the game and the tests.
+import { MAP } from './mapdata.js';
+import { buildTerrain } from './terrain.js';
+import { makeNav } from './nav.js';
+import { placeHouses, placeTrees } from './town.js';
+import { PATHS, POND, DOCKS, RESERVED } from './sights.js';
+import { solids } from './solids.js';
+
+export function setupWorld() {
+  const terrain = buildTerrain(MAP, {
+    paths: PATHS.filter((p) => !p.pier), piers: PATHS.filter((p) => p.pier), pond: POND, blockPolys: [DOCKS],
+  });
+  for (const s of solids()) terrain.block(s);
+  const houses = placeHouses(MAP, terrain, RESERVED);
+  const trees = placeTrees(MAP, terrain, RESERVED);
+  const nav = makeNav(MAP, PATHS);
+  return { MAP, terrain, houses, trees, nav };
+}

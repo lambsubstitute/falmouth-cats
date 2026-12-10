@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>The Falmouth Cat Rescue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #2b2140; --pink: #ff4f8b; --pink-d: #d93a72; --cream: #fffdf6; --sky: #a9dcff;
+    --glass: rgba(255, 255, 255, 0.9); --shadow: 0 6px 18px rgba(43, 33, 64, 0.22);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky); font-family: 'Baloo 2', 'Trebuchet MS', sans-serif; color: var(--ink); -webkit-user-select: none; user-select: none; touch-action: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; cursor: pointer; border: 0; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  body.title #hud { display: none; }
+  .pill { position: absolute; background: var(--glass); border-radius: 999px; box-shadow: var(--shadow); padding: 6px 16px; font-weight: 800; }
+  #counter { top: max(14px, env(safe-area-inset-top)); left: 16px; font-size: 20px; display: flex; gap: 14px; align-items: center; }
+  #counter .lbl { font-size: 13px; font-weight: 700; color: #7a6d92; margin-right: 4px; }
+  #topbtns { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 16px; display: flex; gap: 8px; pointer-events: auto; }
+  .hbtn { background: var(--glass); border-radius: 999px; box-shadow: var(--shadow); padding: 6px 16px; font-weight: 800; font-size: 17px; color: var(--ink); }
+  .hbtn:hover { background: #fff; }
+  #minimap { position: absolute; top: 66px; right: 16px; width: 190px; height: 150px; background: rgba(43, 61, 100, 0.55); border-radius: 14px; box-shadow: var(--shadow); }
+  #banner { position: absolute; top: 11%; left: 50%; transform: translate(-50%, -12px); text-align: center; opacity: 0; transition: opacity .5s, transform .5s; white-space: nowrap; }
+  #banner.show { opacity: 1; transform: translate(-50%, 0); }
+  #banner-name { font-size: clamp(28px, 5vw, 52px); font-weight: 800; color: #fff; text-shadow: 0 3px 0 var(--pink-d), 0 6px 18px rgba(0,0,0,.25); line-height: 1; }
+  #banner-sub { font-family: Caveat, cursive; font-size: clamp(24px, 3.4vw, 36px); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  #hint { bottom: 96px; left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 700; white-space: nowrap; transition: opacity 1s; }
+  #hint.fade { opacity: 0; }
+  body.touch #hint .keys { display: none; }
+  body:not(.touch) #hint .touchy { display: none; }
+  #toasts { position: absolute; top: 70px; left: 16px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .toast { background: var(--glass); border-radius: 16px; box-shadow: var(--shadow); padding: 6px 14px; font-weight: 700; font-size: 16px; animation: toastIn .35s ease-out, toastOut .5s ease-in 3.6s forwards; border-left: 6px solid var(--c, var(--pink)); max-width: min(380px, 70vw); }
+  .toast b { color: var(--c, var(--pink-d)); }
+  @keyframes toastIn { from { transform: translateX(-20px); opacity: 0; } }
+  @keyframes toastOut { to { transform: translateX(-20px); opacity: 0; } }
+  #hqarrow { position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px; font-size: 17px; }
+  #hqarrow.show { display: flex; }
+  #hqarrow .arr { width: 28px; height: 28px; border-radius: 50%; background: var(--pink); position: relative; }
+  #hqarrow .arr::after { content: ''; position: absolute; left: 50%; top: 4px; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 12px solid #fff; border-top: 0; }
+
+  /* family switcher */
+  #family { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; pointer-events: auto; }
+  .who { position: relative; width: 64px; height: 64px; border-radius: 50%; background: var(--c); color: #fff; font-weight: 800; font-size: 14px; box-shadow: 0 4px 0 rgba(0,0,0,.18), var(--shadow); border: 4px solid #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; opacity: .82; transition: transform .15s, opacity .15s; }
+  .who .ini { font-size: 24px; }
+  .who.me { opacity: 1; transform: translateY(-6px) scale(1.1); border-color: #ffe14d; }
+  .who .n { position: absolute; top: -6px; right: -6px; min-width: 24px; height: 24px; border-radius: 12px; background: #fff; color: var(--ink); font-size: 14px; display: none; align-items: center; justify-content: center; padding: 0 5px; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
+  .who .n.on { display: flex; }
+  .who .key { position: absolute; bottom: -18px; font-size: 11px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  body.touch .who .key { display: none; }
+
+  #joy { position: absolute; display: none; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(255,255,255,.25); border: 3px solid rgba(255,255,255,.6); }
+  #knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.85); transform: translate(-50%, -50%); }
+
+  /* modals */
+  .modal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(43, 33, 64, .55); padding: 16px; z-index: 5; }
+  .modal.show { display: flex; }
+  .sheet { background: var(--cream); border-radius: 26px; box-shadow: var(--shadow); width: min(980px, 100%); max-height: 100%; overflow: auto; padding: 22px; position: relative; }
+  .sheet h2 { margin: 0 0 8px; font-size: 30px; line-height: 1.1; }
+  .x { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; background: #efe8f6; font-size: 22px; font-weight: 800; color: var(--ink); }
+  #scores { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+  .score { background: var(--c); color: #fff; border-radius: 999px; padding: 3px 14px; font-weight: 800; }
+  #albumgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .card { border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.12); padding: 8px; text-align: center; }
+  .card img { width: 100%; aspect-ratio: 1; display: block; border-radius: 10px; background: linear-gradient(#bfe6ff, #e9f7ff); }
+  .card .nm { font-weight: 800; font-size: 16px; line-height: 1.1; margin-top: 6px; }
+  .card .meta { font-size: 13px; color: #6a5f80; line-height: 1.2; margin-top: 3px; }
+  .card.empty { background: #ece6f3; box-shadow: none; border: 3px dashed #cfc5de; }
+  .card.empty .q { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 56px; color: #b9aecb; font-weight: 800; }
+  .card.empty .nm { color: #8a7fa0; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 0 6px; color: #fff; background: #8a7fa0; }
+  .tag.special { background: #e0a400; } .tag.uncommon { background: #3f8fe0; } .tag.santa { background: #c9302c; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; gap: 10px; flex-wrap: wrap; }
+  .ghost { background: none; color: #8a7fa0; font-weight: 700; text-decoration: underline; }
+  .big { background: var(--pink); color: #fff; border-radius: 999px; padding: 10px 26px; font-size: 20px; font-weight: 800; box-shadow: 0 4px 0 var(--pink-d); }
+  .big:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--pink-d); }
+  .big:disabled { opacity: .6; }
+  #bigmap { width: 100%; height: min(62vh, 600px); display: block; background: #3f8fd0; border-radius: 18px; }
+
+  /* title + ending */
+  #title { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; padding: 16px; background: linear-gradient(180deg, rgba(143,211,255,.3), rgba(255,111,168,.38)); z-index: 4; transition: opacity .6s; }
+  #title.hide { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .6s, visibility 0s .6s; }
+  #title h1 { margin: 0; font-size: clamp(48px, 10vw, 112px); line-height: .9; color: #fff; text-shadow: 0 5px 0 var(--pink-d), 0 10px 30px rgba(0,0,0,.25); }
+  #title .sub { font-size: clamp(18px, 3.2vw, 28px); font-weight: 700; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); margin: 10px 0 16px; max-width: 760px; }
+  #title .pick { color: #fff; font-weight: 800; text-shadow: 0 2px 6px rgba(0,0,0,.35); margin-bottom: 8px; }
+  #pickrow { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; justify-content: center; }
+  #pickrow .who { opacity: .75; width: 76px; height: 76px; }
+  #pickrow .who.me { opacity: 1; }
+  #title .made { font-family: Caveat, cursive; font-size: clamp(24px, 4vw, 38px); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); margin-top: 16px; }
+  #title .osm { position: absolute; bottom: 8px; right: 12px; font-size: 12px; color: rgba(255,255,255,.85); }
+  #ending .sheet { text-align: center; max-width: 720px; }
+  #end-body { font-size: 20px; font-weight: 600; margin: 8px auto; max-width: 560px; white-space: pre-line; }
+  #end-sign { font-family: Caveat, cursive; font-size: 36px; color: var(--pink-d); }
+
+  .snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .snow i { position: absolute; top: -10px; width: 8px; height: 8px; border-radius: 50%; background: #fff; opacity: .85; animation: fall linear infinite; }
+  #title.hide .snow i { animation-play-state: paused; }
+  @keyframes fall { to { transform: translate(30px, 105vh); } }
+
+  @media (max-width: 700px) {
+    #minimap { display: none; }
+    #counter { font-size: 16px; padding: 5px 12px; gap: 10px; }
+    .hbtn { font-size: 14px; padding: 5px 10px; }
+    #topbtns { gap: 5px; }
+    .who { width: 52px; height: 52px; font-size: 11px; border-width: 3px; }
+    .who .ini { font-size: 19px; }
+    #family { gap: 6px; }
+    #albumgrid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+    #hint, #hqarrow { bottom: 84px; font-size: 13px; }
+    #hint { white-space: normal; width: calc(100% - 32px); text-align: center; border-radius: 16px; }
+    #toasts { top: 58px; } .toast { font-size: 14px; }
+  }
+</style>
+</head>
+<body class="title">
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="counter" class="pill"><span><span class="lbl">Rescued</span><span id="count">0</span></span><span><span class="lbl">Album</span><span id="kinds">0</span></span></div>
+  <div id="topbtns"><button class="hbtn" id="btn-sound">Sound on</button><button class="hbtn" id="btn-map">Map</button><button class="hbtn" id="btn-album">Album</button></div>
+  <canvas id="minimap"></canvas>
+  <div id="banner"><div id="banner-name"></div><div id="banner-sub"></div></div>
+  <div id="toasts"></div>
+  <div id="hint" class="pill"><span class="keys">WASD / arrows to walk · Shift to run · drag to look · 1 to 5 to swap who you are</span><span class="touchy">Left thumb to walk · drag the right side to look · tap a face to swap</span></div>
+  <div id="hqarrow" class="pill"><span class="arr" id="arr"></span><span id="hqtext">Take them to the Cat Rescue HQ</span></div>
+  <div id="family"></div>
+  <div id="joy"><div id="knob"></div></div>
+</div>
+
+<div id="title">
+  <div class="snow" id="titlesnow"></div>
+  <h1>The Falmouth<br>Cat Rescue</h1>
+  <div class="sub">Cats have turned up all over Falmouth! Find them, lead them home to the Cat Rescue HQ, and fill the album with every kind of cat.</div>
+  <div class="pick">Who are you playing?</div>
+  <div id="pickrow"></div>
+  <button class="big" id="btn-start" disabled>Loading Falmouth…</button>
+  <div class="made">Made for Susie, Steve, Lucy, Sophie and Alex · Christmas 2026</div>
+  <div class="osm">Map data © OpenStreetMap contributors</div>
+</div>
+
+<div class="modal" id="mapmodal"><div class="sheet">
+  <button class="x" data-close aria-label="Close">×</button>
+  <h2>Falmouth</h2>
+  <canvas id="bigmap"></canvas>
+</div></div>
+
+<div class="modal" id="albummodal"><div class="sheet">
+  <button class="x" data-close aria-label="Close">×</button>
+  <h2 id="albumtitle">The Cat Album</h2>
+  <div id="scores"></div>
+  <div id="albumgrid"></div>
+  <div class="row"><button class="ghost" id="btn-reset">Start over</button><button class="big" data-close>Back to Falmouth</button></div>
+</div></div>
+
+<div class="modal" id="ending"><div class="snow" id="endsnow"></div><div class="sheet">
+  <h2 id="end-title"></h2>
+  <p id="end-body"></p>
+  <div id="end-sign"></div>
+  <div class="row" style="justify-content:center"><button class="big" data-close>Keep rescuing</button></div>
+</div></div>
+
+<script>
+  for (const id of ['titlesnow', 'endsnow']) {
+    const el = document.getElementById(id);
+    for (let i = 0; i < 60; i++) {
+      const f = document.createElement('i');
+      const s = 4 + Math.random() * 8;
+      f.style.cssText = `left:${Math.random() * 100}%;width:${s}px;height:${s}px;animation-duration:${6 + Math.random() * 8}s;animation-delay:${-Math.random() * 14}s`;
+      el.appendChild(f);
+    }
+  }
+</script>
+<script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module" src="js/main.js"></script>
+<!-- Visitor counts (GoatCounter: no cookies, no personal data). It ignores file:// and localhost, so local copies and test runs aren't counted. -->
+<script data-goatcounter="https://lambsubstitute.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<!-- Play time (GoatCounter events): one event per visit at 1, 5, 15 and 30 minutes, counting only time the tab is on screen. -->
+<script>
+(function () {
+    var GAME = 'falmouth-cats', MARKS = [1, 5, 15, 30], played = 0, sent = 0;
+    var last = document.hidden ? null : Date.now();
+    function tick() {
+        var now = Date.now();
+        if (last !== null) played += now - last;
+        last = document.hidden ? null : now;
+        while (sent < MARKS.length && played >= MARKS[sent] * 60000) {
+            if (!(window.goatcounter && window.goatcounter.count)) return;
+            var m = MARKS[sent++];
+            window.goatcounter.count({ path: GAME + '-played-' + m + 'm', title: 'Played ' + m + ' min', event: true });
+        }
+    }
+    document.addEventListener('visibilitychange', tick);
+    setInterval(tick, 5000);
+})();
+</script>
+</body>
+</html>
