@@ -37,6 +37,10 @@ A Christmas 2026 present for Susie, Steve, Lucy, Sophie and Alex. Stray cats hav
 - `js/kit.js` and `js/figure.js` are copied from World Snaps.
 - `window.__cats` is a debug helper: `tp(x, z)`, `look(yaw, pitch, dist)`, `info()`.
 
+## Deploying
+
+Run `npm run stamp` before committing anything that goes live. It puts a version on every module URL in `index.html` (GitHub Pages caches files for 10 minutes, and browsers can keep old modules through a refresh) and shows it bottom right of the title screen, so you can see which build is running.
+
 ## Tests
 
 `npm test` (Node's own test runner): walkable start and HQ, every footpath walkable, one connected road network, special cats reachable, landmarks on land, the AI family rescue cats on their own, pickup, handing over, delivery, the six-cat limit, special cats coming back, and swapping players.
