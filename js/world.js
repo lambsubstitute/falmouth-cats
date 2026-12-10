@@ -10,10 +10,18 @@ import { buildLandmarks } from './landmarks.js';
 
 const C = {
   grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', quay: '#bdb5a8',
-  seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#cdb99c', path: '#e6d3a3', line: '#f4f1e8',
+  seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#b8a385', path: '#e6d3a3', line: '#f4f1e8',
 };
-const roadMat = mat('#ffffff', { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-const markMat = mat('#ffffff', { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+// Flat strips on the ground (pavements, paths, tarmac, road lines, pier decks).
+// They overlap each other at almost the same height, so instead of fighting over
+// the depth buffer (flicker as the camera moves) each layer skips depth writes
+// and draws in a fixed order on top of the one below.
+const flatMat = mat('#ffffff', { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, depthWrite: false });
+function layer(M, order) {
+  const m = M.mesh(flatMat, false);
+  m.renderOrder = order;
+  return m;
+}
 
 // Chunks of merged geometry, so the camera can skip what is off screen.
 class Chunks {
@@ -127,8 +135,8 @@ export function buildWorld(scene, W) {
 
   // ---------- roads, pavements and paths ----------
   {
-    const pave = new Merger(), tar = new Merger(), marks = new Merger();
-    const nodeW = new Map();
+    const pave = new Merger(), paths = new Merger(), tar = new Merger(), marks = new Merger();
+    const nodeW = new Map(), nodeTar = new Set();
     for (const r of MAP.roads) {
       const pts = r.n.map((i) => MAP.nodes[i]);
       const cobbled = SHOP_STREETS.has(r.name) && r.w < 8;
@@ -136,6 +144,7 @@ export function buildWorld(scene, W) {
       ribbon(tar, g, pts, r.w - 1.6, 0.08, cobbled ? C.cobble : C.tarmac);
       for (const i of [r.n[0], r.n[r.n.length - 1]]) nodeW.set(i, Math.max(nodeW.get(i) || 0, r.w));
       for (const i of r.n.slice(1, -1)) nodeW.set(i, Math.max(nodeW.get(i) || 0, r.w));
+      if (!cobbled) for (const i of r.n) nodeTar.add(i);
       if (r.w >= 7 && !cobbled) {
         // dashed centre line
         const L = pathLength(pts);
@@ -148,10 +157,10 @@ export function buildWorld(scene, W) {
     for (const [i, w] of nodeW) {
       const [x, z] = MAP.nodes[i];
       disc(pave, g, x, z, w / 2 + 0.6, 0.05, C.pave);
-      disc(tar, g, x, z, w / 2 - 0.8, 0.08, C.tarmac);
+      disc(tar, g, x, z, w / 2 - 0.8, 0.08, nodeTar.has(i) ? C.tarmac : C.cobble);
     }
-    for (const p of PATHS) if (!p.pier) ribbon(pave, g, p.pts, 2.6, 0.06, C.path);
-    scene.add(pave.mesh(roadMat, false), tar.mesh(roadMat, false), marks.mesh(markMat, false));
+    for (const p of PATHS) if (!p.pier) ribbon(paths, g, p.pts, 2.6, 0.06, C.path);
+    scene.add(layer(pave, 1), layer(paths, 2), layer(tar, 3), layer(marks, 4));
   }
 
   // ---------- piers, quays and pontoons ----------
@@ -183,7 +192,7 @@ export function buildWorld(scene, W) {
       }
     }
     deck.add(new THREE.BoxGeometry(0.01, 0.01, 0.01).toNonIndexed(), '#000000');
-    scene.add(M.mesh(), deck.mesh(roadMat));
+    scene.add(M.mesh(), layer(deck, 1));
   }
 
   // ---------- houses ----------
