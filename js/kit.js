@@ -14,6 +14,18 @@ const grad = new THREE.DataTexture(gradData, GRAD_N, 1, THREE.RedFormat);
 grad.minFilter = grad.magFilter = THREE.LinearFilter;
 grad.needsUpdate = true;
 
+// A smooth ramp with no bands, for faces where a band edge would read as stubble.
+const softData = new Uint8Array(GRAD_N);
+for (let i = 0; i < GRAD_N; i++) softData[i] = Math.round(170 + 85 * THREE.MathUtils.smoothstep((i + 0.5) / GRAD_N, 0.1, 0.75));
+const softGrad = new THREE.DataTexture(softData, GRAD_N, 1, THREE.RedFormat);
+softGrad.minFilter = softGrad.magFilter = THREE.LinearFilter;
+softGrad.needsUpdate = true;
+export function softMat(color) {
+  const m = new THREE.MeshToonMaterial({ color, gradientMap: softGrad });
+  m.userData.keep = true;   // figure.js keeps it apart instead of merging it into the banded skin
+  return m;
+}
+
 const matCache = new Map();
 export function mat(color, opts) {
   if (color && color.isMaterial) return color;

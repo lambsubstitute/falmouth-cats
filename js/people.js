@@ -9,8 +9,8 @@ import { FAMILY } from './family.js';
 export const LOOKS = {
   // ash blonde, darker at the roots, parted in the middle, shoulder length with the ends
   // flicking out, framing her face like curtains; blue-grey eyes with dark liner, a calm
-  // closed-mouth smile, little blush
-  susie: { woman: true, skin: '#f1cdb4', hair: '#d4bf92', roots: '#c2ab80', style: 'long', part: true, flick: true, curtain: true, len: -0.66, legs: '#2c3e66', shoes: '#ffffff', iris: '#7d949c', size: 0.93, lips: '#bf6668', mouth: 'smile', mouthW: 0.1, blush: 0.1, liner: '#2a2226', lid: 0.92 },
+  // closed-mouth smile, little blush, fine lashes and smooth shading on her face
+  susie: { woman: true, skin: '#f1cdb4', hair: '#d4bf92', roots: '#c2ab80', style: 'long', part: true, flick: true, curtain: true, len: -0.66, legs: '#2c3e66', shoes: '#ffffff', iris: '#7d949c', size: 0.93, lips: '#bf6668', mouth: 'smile', mouthW: 0.1, blush: 0.1, liner: '#2a2226', lid: 0.92, lashes: 'thin', softFace: true },
   // silver-white hair cropped short at the sides and brushed up on top, grey stubble with a
   // moustache and chin patch, a sunburnt complexion, a closed-mouth smile, big black wraparounds
   steve: { woman: false, skin: '#ecb89c', hair: '#dcdcd7', style: 'crop', legs: '#3b4b5e', shoes: '#33302e', iris: '#4a6f99', size: 1.0, stubble: '#cdb8aa', goatee: '#a8a29c', mouth: 'smile', shades: '#141416', lens: '#1a1a1e', wrap: true },
@@ -115,7 +115,7 @@ function hairdo(f, L) {
 
 export function makePerson(id) {
   const L = LOOKS[id], who = FAMILY.find((p) => p.id === id);
-  const f = makeFigure({ skin: L.skin, woman: L.woman, pose: 'wave', jaw: L.woman ? -0.04 : 0.03, bust: 0.035 });
+  const f = makeFigure({ skin: L.skin, woman: L.woman, softFace: L.softFace, pose: 'wave', jaw: L.woman ? -0.04 : 0.03, bust: 0.035 });
   const knit = texMat(jumperTex(who.colour));
   f.trousers(L.legs, { crease: false });
   f.shoes(L.shoes, 'trainer');
@@ -123,7 +123,7 @@ export function makePerson(id) {
   f.part(f.body, lathe([[0.29, 0.55], [0.285, 0.64]], 36), dark(who.colour, 0.15), 0, 0, 0, null, [1, 1, f.deep]);
   f.part(f.body, lathe([[0.15, 1.19], [0.12, 1.26], [0.1, 1.29]], 30), dark(who.colour, 0.15), 0, 0, 0, null, [1, 1, f.deep]);
   f.sleeves(who.colour, { cuff: dark(who.colour, 0.15) });
-  f.face({ iris: L.iris, brow: dark(L.hair, 0.2), browW: L.woman ? 0.015 : 0.022, lashes: L.woman, mouth: L.mouth || 'grin', mouthW: L.mouthW || 0.11, lips: L.woman ? L.lips || '#d0606f' : undefined,
+  f.face({ iris: L.iris, brow: dark(L.hair, 0.2), browW: L.woman ? 0.015 : 0.022, lashes: L.lashes || L.woman, mouth: L.mouth || 'grin', mouthW: L.mouthW || 0.11, lips: L.woman ? L.lips || '#d0606f' : undefined,
     ...(L.blush != null && { blush: L.blush }), ...(L.liner && { liner: L.liner }), ...(L.lid && { lid: L.lid }) });
   hairdo(f, L);
   if (L.stubble) f.beard(L.stubble, { thick: 0.004, drop: 0, cheek: -0.08 });

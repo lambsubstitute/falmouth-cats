@@ -3,7 +3,7 @@
 // Build parts as ordinary meshes, then finish() merges them so a detailed
 // figure costs only a few draw calls.
 import * as THREE from 'three';
-import { mat, glow } from './kit.js';
+import { mat, glow, softMat } from './kit.js';
 
 export const PI = Math.PI;
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -93,7 +93,7 @@ function bake(group, warp) {
     for (const c of o.children) {
       if (c.userData.pivot) { bake(c, c.userData.warp); continue; }
       if (c.isMesh) {
-        const plain = !c.material.map && c.material.isMeshToonMaterial;
+        const plain = !c.material.map && c.material.isMeshToonMaterial && !c.material.userData.keep;
         const m = plain ? (c.userData.double ? vertexMatDouble : vertexMat) : c.material;
         const key = m.uuid + c.castShadow;
         if (!bins.has(key)) bins.set(key, { m, cast: c.castShadow, pos: [], nor: [], uv: [], col: [], idx: [] });
@@ -286,7 +286,8 @@ export function makeFigure(o) {
   const H = (g, c, ...r) => part(head, g, c, ...r);
   const F = (g, c, ...r) => flat(part(head, g, c, ...r));
   part(body, lathe([[0.12, 1.19], [0.088, 1.25], [0.08, 1.32], [0.085, 1.42]], 22), skin);
-  H(ball(0.38, 40, 30), skin);
+  const skull = H(ball(0.38, 40, 30), skin);
+  if (o.softFace) skull.material = softMat(skin);
   for (const sx of [-1, 1]) {
     H(ball(0.07, 14, 12), skin, 0.375, -0.02, -0.01, [0, 0, 0], [0.5, 1.1, 0.8]).position.x *= sx;
     F(ball(0.042, 10, 8), mix(skin, '#b4584c', 0.3), 0.399 * sx, -0.018, 0.01, null, [0.35, 1.1, 0.8]);
@@ -309,11 +310,11 @@ export function makeFigure(o) {
       shine(E(ball(0.005, 6, 5), '#ffffff', -0.015, -0.016, 0.037));
       E(new THREE.SphereGeometry(0.067, 22, 10, 0, PI * 2, 0, lid), shadow, 0, 0.002, 0, [0.12, 0, 0], [1.05, 0.9, 0.66]);
       const edge = Math.cos(lid) * 0.067 * 0.9, half = Math.sin(lid) * 0.067 * 1.06;
-      const lashR = lashes ? 0.011 : 0.0065;
+      const thin = lashes === 'thin', lashR = thin ? 0.0075 : lashes ? 0.011 : 0.0065;
       E(lock([V(-half, edge - 0.012, 0.012), V(-half * 0.5, edge, 0.04), V(0, edge + 0.004, 0.047), V(half * 0.5, edge, 0.04), V(half, edge - 0.012, 0.012)], [lashR * 0.6, lashR, lashR, lashR, lashR * 0.6], 14, 6), lash);
-      if (lashes) for (let n = 0; n < 4; n++) {
-        const x = (0.2 + n * 0.27) * half * sx;
-        E(lock([V(x, edge + 0.002, 0.042 - n * 0.007), V(x * 1.1 + 0.008 * sx, edge + 0.016, 0.052 - n * 0.008), V(x * 1.15 + 0.018 * sx, edge + 0.034, 0.05 - n * 0.01)], [0.005, 0.004, 0.001], 6, 5), lash);
+      if (lashes) for (let n = thin ? 2 : 0; n < 4; n++) {
+        const x = (0.2 + n * 0.27) * half * sx, k = thin ? 0.55 : 1;
+        E(lock([V(x, edge + 0.002, 0.042 - n * 0.007), V(x * 1.1 + 0.008 * sx * k, edge + 0.016 * k, 0.052 - n * 0.008), V(x * 1.15 + 0.018 * sx * k, edge + 0.034 * k, 0.05 - n * 0.01)], [0.005 * k, 0.004 * k, 0.001], 6, 5), lash);
       }
       if (liner) E(lock([V(half * 0.4 * sx, edge + 0.002, 0.043), V(half * 1.0 * sx, edge, 0.016), V(half * (liner === 'long' ? 1.85 : 1.35) * sx, edge + (liner === 'long' ? 0.004 : 0.026), liner === 'long' ? -0.012 : 0.006)], [0.009, 0.011, 0.002], 10, 6), '#140f12');
       if (liner === 'long') E(lock([V(-half * sx, -0.015, 0.014), V(0, -0.056, 0.028), V(half * sx, -0.022, 0.012)], [0.006, 0.01, 0.006], 10, 6), '#140f12');
