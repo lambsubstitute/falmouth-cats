@@ -10,8 +10,9 @@ export const LOOKS = {
   // ash blonde, darker at the roots, parted in the middle, shoulder length with the ends
   // flicking out; blue-grey eyes; tortoiseshell sunglasses
   susie: { woman: true, skin: '#f1cdb4', hair: '#d4bf92', roots: '#c2ab80', style: 'long', part: true, flick: true, len: -0.52, legs: '#2c3e66', shoes: '#ffffff', iris: '#7d949c', size: 0.93, lips: '#c46a6c', shades: '#5a3a22', lens: '#3a2a22' },
-  // short silver-grey hair, a touch of stubble, black wraparound sunglasses
-  steve: { woman: false, skin: '#efc2a2', hair: '#cfcfca', style: 'short', legs: '#3b4b5e', shoes: '#33302e', iris: '#4a6f99', size: 1.0, stubble: '#dcc0ab', shades: '#1c1c20', lens: '#1c1c22', wrap: true },
+  // silver-white hair cropped short at the sides and brushed up on top, grey stubble with a
+  // moustache and chin patch, a sunburnt complexion, a closed-mouth smile, big black wraparounds
+  steve: { woman: false, skin: '#ecb89c', hair: '#dcdcd7', style: 'crop', legs: '#3b4b5e', shoes: '#33302e', iris: '#4a6f99', size: 1.0, stubble: '#cdb8aa', goatee: '#a8a29c', mouth: 'smile', shades: '#141416', lens: '#1a1a1e', wrap: true },
   // long, wavy, dark auburn with a purple tint; round dark-framed glasses
   lucy: { woman: true, skin: '#f4d6c4', hair: '#5e3232', tint: '#6b4a78', style: 'long', waves: true, legs: '#26324d', shoes: '#ff7fa8', iris: '#7a8a5a', size: 0.92, specs: '#2a2224' },
   // long, straight, light golden brown, parted in the middle
@@ -41,7 +42,7 @@ function jumperTex(colour) {
 
 function hairdo(f, L) {
   const h = L.hair, hl = pale(h, 0.12), hd = dark(h, 0.15);
-  f.scalp(L.roots || h, { hairline: L.style === 'short' || L.style === 'messy' || L.style === 'curly' ? 1.0 : 1.15, tilt: -0.42, back: 2.05 });
+  f.scalp(L.roots || (L.style === 'crop' ? dark(h, 0.06) : h), { hairline: L.style === 'crop' ? 0.98 : L.style === 'short' || L.style === 'messy' || L.style === 'curly' ? 1.0 : 1.15, tilt: -0.42, back: L.style === 'crop' ? 1.8 : 2.05 });
   if (L.style === 'curly') {
     // a mop of curls: piled on top, over the forehead and round the back
     const R = (i) => Math.sin(i * 12.9898) * 0.5 + 0.5;
@@ -53,6 +54,19 @@ function hairdo(f, L) {
     }
     for (let i = 0; i < 7; i++) f.curl(-45 + i * 15, 48 + (i % 2) * 6, 0.44, 0.07, [hl, h][i % 2]);     // curls falling over the forehead
     for (let i = 0; i < 12; i++) f.curl(105 + i * 13.5, -2 + (i % 3) * 12, 0.41, 0.07, [hd, h][i % 2]);    // down the back to the neck
+    return;
+  }
+  if (L.style === 'crop') {
+    // short, textured top brushed up and back; the sides and back are just the scalp
+    const cols = [h, pale(h, 0.08), dark(h, 0.07)];
+    let n = 0;
+    for (const [el, step] of [[44, 13], [56, 14], [68, 17], [80, 26]]) {
+      for (let az = -66; az <= 66; az += step) {
+        const j = Math.sin(n * 7.31) * 4, up = el === 44 ? 10 : 7;
+        f.strand([[az + j, el, 0.395], [az * 0.97 + j, el + up, 0.43 + (el === 44 ? 0.012 : 0)]], [0.042, 0.012], cols[n++ % 3], 8);
+      }
+    }
+    for (let i = 0; i < 14; i++) { const az = 92 + i * 12.5; f.strand([[az, 60, 0.4], [az, 42, 0.41], [az, 24, 0.404]], [0.03, 0.036, 0.012], cols[i % 3], 8); }
     return;
   }
   if (L.style === 'short' || L.style === 'messy') {
@@ -100,14 +114,20 @@ export function makePerson(id) {
   f.part(f.body, lathe([[0.29, 0.55], [0.285, 0.64]], 36), dark(who.colour, 0.15), 0, 0, 0, null, [1, 1, f.deep]);
   f.part(f.body, lathe([[0.15, 1.19], [0.12, 1.26], [0.1, 1.29]], 30), dark(who.colour, 0.15), 0, 0, 0, null, [1, 1, f.deep]);
   f.sleeves(who.colour, { cuff: dark(who.colour, 0.15) });
-  f.face({ iris: L.iris, brow: dark(L.hair, 0.2), browW: L.woman ? 0.015 : 0.022, lashes: L.woman, mouth: 'grin', mouthW: 0.11, lips: L.woman ? L.lips || '#d0606f' : undefined });
+  f.face({ iris: L.iris, brow: dark(L.hair, 0.2), browW: L.woman ? 0.015 : 0.022, lashes: L.woman, mouth: L.mouth || 'grin', mouthW: 0.11, lips: L.woman ? L.lips || '#d0606f' : undefined });
   hairdo(f, L);
   if (L.stubble) f.beard(L.stubble, { thick: 0.004, drop: 0, cheek: -0.08 });
+  if (L.goatee) {
+    // a stubbly moustache and a patch on the chin
+    f.moustache(L.goatee, { w: 0.1, fat: 0.016, droop: 0.035, y: -0.1 });
+    f.F(ball(0.05, 12, 8), L.goatee, 0, -0.235, 0.318, [0.5, 0, 0], [1.1, 0.75, 0.22]);
+  }
   if (L.specs) f.glasses(L.specs, { r: 0.095, t: 0.016, square: 1 });
   if (L.shades) {
     // sunglasses: a frame with dark lenses; Steve's wrap round
-    f.glasses(L.shades, { r: L.wrap ? 0.1 : 0.094, t: 0.018, square: L.wrap ? 0.7 : 0.85 });
-    for (const sx of [-1, 1]) f.F(new THREE.CircleGeometry(L.wrap ? 0.1 : 0.094, 24), L.lens, 0.138 * sx, 0.03, 0.4, [0, 0.2 * sx, 0], [1.05, L.wrap ? 0.7 : 0.85, 1]);
+    const r = L.wrap ? 0.112 : 0.094, sq = L.wrap ? 0.66 : 0.85;
+    f.glasses(L.shades, { r, t: L.wrap ? 0.024 : 0.018, square: sq });
+    for (const sx of [-1, 1]) f.F(new THREE.CircleGeometry(r, 24), L.lens, 0.138 * sx, 0.03, 0.4, [0, 0.2 * sx, 0], [1.05, sq, 1]);
   }
   const fig = f.finish(L.size);
 
