@@ -8,8 +8,8 @@ import { FAMILY } from './family.js';
 
 export const LOOKS = {
   // ash blonde, darker at the roots, parted in the middle, shoulder length with the ends
-  // flicking out; blue-grey eyes; tortoiseshell sunglasses
-  susie: { woman: true, skin: '#f1cdb4', hair: '#d4bf92', roots: '#c2ab80', style: 'long', part: true, flick: true, len: -0.52, legs: '#2c3e66', shoes: '#ffffff', iris: '#7d949c', size: 0.93, lips: '#c46a6c', shades: '#5a3a22', lens: '#3a2a22' },
+  // flicking out; blue-grey eyes
+  susie: { woman: true, skin: '#f1cdb4', hair: '#d4bf92', roots: '#c2ab80', style: 'long', part: true, flick: true, len: -0.52, legs: '#2c3e66', shoes: '#ffffff', iris: '#7d949c', size: 0.93, lips: '#c46a6c' },
   // silver-white hair cropped short at the sides and brushed up on top, grey stubble with a
   // moustache and chin patch, a sunburnt complexion, a closed-mouth smile, big black wraparounds
   steve: { woman: false, skin: '#ecb89c', hair: '#dcdcd7', style: 'crop', legs: '#3b4b5e', shoes: '#33302e', iris: '#4a6f99', size: 1.0, stubble: '#cdb8aa', goatee: '#a8a29c', mouth: 'smile', shades: '#141416', lens: '#1a1a1e', wrap: true },
