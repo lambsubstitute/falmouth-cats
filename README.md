@@ -2,6 +2,8 @@
 
 A Christmas 2026 present for Susie, Steve, Lucy, Sophie and Alex: rescue the stray cats of Falmouth. See `DESIGN.md`.
 
+Live: https://lambsubstitute.github.io/falmouth-cats/ (Pages from `main`).
+
 Run it locally:
 
 ```
