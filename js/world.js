@@ -7,10 +7,11 @@ import { T, RES, WATER_Y, PIER_Y } from './terrain.js';
 import { along, pathLength, rng } from './geom.js';
 import { PATHS, LIGHT_STREETS, SHOP_STREETS } from './sights.js';
 import { buildLandmarks } from './landmarks.js';
+import { SHOP_NAMES } from './town.js';
 
 const C = {
   grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', quay: '#bdb5a8',
-  seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#b8a385', path: '#e6d3a3', line: '#f4f1e8',
+  seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#a8a398', path: '#e6d3a3', line: '#f4f1e8',
 };
 // Flat strips on the ground (pavements, paths, tarmac, road lines, pier decks).
 // They overlap each other at almost the same height, so instead of fighting over
@@ -204,7 +205,7 @@ export function buildWorld(scene, W) {
 
   // ---------- houses ----------
   {
-    const ch = new Chunks();
+    const ch = new Chunks(), signs = [];
     const R = rng(5);
     for (const h of houses) {
       const M = ch.at(h.x, h.z);
@@ -218,8 +219,10 @@ export function buildWorld(scene, W) {
       M.push(h.x, base, h.z, h.rot);
       house(M, h, R);
       M.pop();
+      if (h.shop) signs.push({ h, base });
     }
     ch.addTo(scene);
+    scene.add(shopSigns(signs));
   }
 
   // ---------- trees ----------
@@ -285,8 +288,11 @@ function house(M, h, R) {
         M.box(w - 0.4, 2.5, 0.16, h.shop, 0, 0, z);
         M.box(w - 1.8, 1.6, 0.2, '#9fd2ef', -0.4, 0.5, z);
         M.box(1.0, 2.1, 0.22, '#3a2a22', w / 2 - 1.0, 0, z);
-        M.box(w - 0.2, 0.55, 0.3, h.shop, 0, 2.55, z + side * 0.05);
-        M.add(M.constructor.awning || (M.constructor.awning = new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, 0, Math.PI / 2).rotateZ(Math.PI / 2).toNonIndexed()), R() < 0.5 ? '#ffffff' : '#f3e3a8', 0, 2.45, z + 0.1, [0, 0, 0], [w - 0.6, 1, 1]);
+        M.box(w - 0.2, 0.6, 0.3, h.shop, 0, 2.5, z + side * 0.05);              // painted fascia for the sign
+        M.box(w - 0.1, 0.1, 0.4, '#e9e4da', 0, 3.1, z + side * 0.05);            // cornice
+        for (const px of [-w / 2 + 0.25, w / 2 - 0.25]) M.box(0.3, 2.5, 0.26, h.shop, px, 0, z);   // pilasters
+        for (let k = 1; k < 4; k++) M.box(0.06, 1.6, 0.24, h.shop, -0.4 - (w - 1.8) / 2 + k * (w - 1.8) / 4, 0.5, z);
+        if (h.awning) M.add(M.constructor.awning || (M.constructor.awning = new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, 0, Math.PI / 2).rotateZ(Math.PI / 2).toNonIndexed()), R() < 0.5 ? '#ffffff' : '#f3e3a8', 0, 1.55, z + 0.1, [0, 0, 0], [w - 0.6, 0.9, 0.9]);
         continue;
       }
       for (let i = 0; i < cols; i++) {
@@ -299,10 +305,38 @@ function house(M, h, R) {
         }
         M.box(1.05, 1.45, 0.12, frame, x, y, z);
         M.box(0.82, 1.22, 0.16, glass, x, y + 0.11, z);
+        if (side === 1) { M.box(0.05, 1.22, 0.18, frame, x, y + 0.11, z); M.box(0.82, 0.06, 0.18, frame, x, y + 0.7, z); }   // sash bars
         M.box(1.2, 0.12, 0.22, '#e8e2d6', x, y - 0.05, z);                // sill
       }
     }
   }
+}
+
+// Shop names painted on the fascias: one atlas texture, one mesh for all of them.
+function shopSigns(list) {
+  const cols = 2, rows = Math.ceil(SHOP_NAMES.length / cols), CW = 512, CH = 64;
+  const tex = canvasTex(CW * cols, CH * rows, (c) => {
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fbf3dc';
+    c.font = `700 44px ${"'Baloo 2', Georgia, serif"}`;
+    SHOP_NAMES.forEach((n, i) => c.fillText(n, (i % cols) * CW + CW / 2, Math.floor(i / cols) * CH + CH / 2 + 2, CW - 40));
+  });
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.set(1, 1);
+  const pos = [], uv = [], idx = [];
+  for (const { h, base } of list) {
+    const sw = Math.min(h.w - 1.2, 4.4), sh = sw / 8, i = h.sign;
+    const u0 = (i % cols) / cols, u1 = u0 + 1 / cols, v1 = 1 - Math.floor(i / cols) / rows, v0 = v1 - 1 / rows;
+    const c = Math.cos(h.rot), s = Math.sin(h.rot), lz = h.d / 2 + 0.25, y = base + 2.8;
+    const P = (lx, ly) => [h.x + lx * c + lz * s, y + ly, h.z - lx * s + lz * c];
+    const n = pos.length / 3;
+    pos.push(...P(-sw / 2, -sh / 2), ...P(sw / 2, -sh / 2), ...P(sw / 2, sh / 2), ...P(-sw / 2, sh / 2));
+    uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+    idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.3, depthWrite: false }));
 }
 
 function treeMeshes(g, trees) {
@@ -360,6 +394,8 @@ function farShores() {
 }
 
 // Strings of coloured bulbs zig-zagging over the shopping streets. Returns an updater that twinkles them.
+const BUNT = new THREE.ConeGeometry(0.2, 0.42, 3).rotateX(Math.PI).translate(0, -0.21, 0).scale(1, 1, 0.3).toNonIndexed();
+const BUNT_C = ['#ff4f8b', '#ffd23f', '#3fd2ff', '#5fe36b', '#ffffff', '#c04fe0'];
 function christmasLights(scene, MAP, g) {
   const wires = new Merger(), bulbs = [];
   for (const r of MAP.roads) {
@@ -377,6 +413,17 @@ function christmasLights(scene, MAP, g) {
       }
       for (let i = 1; i < pts3.length; i++) wires.rod(pts3[i - 1], pts3[i], 0.025, '#2a2a30');
       for (let i = 1; i < pts3.length; i++) bulbs.push(pts3[i]);
+      // bunting halfway along to the next string of lights
+      const c0 = along(pts, s + 3.5), c1 = along(pts, Math.min(L, s + 5)), cl = Math.hypot(c0.dx, c0.dz) || 1;
+      const B0 = [c0.x - (c0.dz / cl) * half, c0.z + (c0.dx / cl) * half], B1 = [c1.x + (c0.dz / cl) * half, c1.z - (c0.dx / cl) * half];
+      const yb0 = g.groundAt(B0[0], B0[1]) + 5.3, yb1 = g.groundAt(B1[0], B1[1]) + 5.3;
+      let prev = null;
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12, p = [B0[0] + (B1[0] - B0[0]) * t, yb0 + (yb1 - yb0) * t - Math.sin(t * Math.PI) * 0.7, B0[1] + (B1[1] - B0[1]) * t];
+        if (prev) wires.rod(prev, p, 0.02, '#f4f1e8');
+        if (i && i < 12) wires.add(BUNT, BUNT_C[i % BUNT_C.length], p[0], p[1] - 0.02, p[2], [0, Math.atan2(B1[0] - B0[0], B1[1] - B0[1]) + Math.PI / 2, 0]);
+        prev = p;
+      }
     }
   }
   if (!bulbs.length) return () => {};

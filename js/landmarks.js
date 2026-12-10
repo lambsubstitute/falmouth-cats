@@ -3,13 +3,36 @@
 // and cranes. Positions come from solids.js, so they match what is solid.
 import * as THREE from 'three';
 import { mat, glow, canvasTex, texMat, FONT } from './kit.js';
-import { Merger, VC } from './merge.js';
+import { Merger, VC, U } from './merge.js';
 import { LM, castleWallPieces, GATES } from './solids.js';
-import { POND, DOCKS } from './sights.js';
+import { POND, DOCKS, PATHS } from './sights.js';
 import { T, PIER_Y, WATER_Y } from './terrain.js';
-import { rng, inPoly } from './geom.js';
+import { rng, inPoly, along, pathLength } from './geom.js';
 
 const GRANITE = '#b4ad9f', GRANITE_D = '#9a9284', SLATE = '#535c68', WHITE = '#fbf8f0';
+const GLASS = '#3c5f86';
+
+// A prism: an outline in (z, y) pushed along x, 1 long and centred, for odd roofs.
+const prismCache = new Map();
+function prism(pts) {
+  const key = JSON.stringify(pts);
+  if (!prismCache.has(key)) {
+    const sh = new THREE.Shape(); pts.forEach(([u, v], i) => (i ? sh.lineTo(u, v) : sh.moveTo(u, v)));
+    prismCache.set(key, new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(0.5, 0, 0).toNonIndexed());
+  }
+  return prismCache.get(key);
+}
+// A round-topped window or doorway on a wall facing +z: w wide, h tall in all.
+let halfDisc = null;
+function arch(M, w, h, c, x, y, z) {
+  halfDisc ||= new THREE.CylinderGeometry(1, 1, 1, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).toNonIndexed();
+  M.box(w, h - w / 2, 0.12, c, x, y, z);
+  M.add(halfDisc, c, x, y + h - w / 2, z, null, [w / 2, w / 2, 0.12]);
+}
+// A square-section shape, tapering: half-widths b0 at the bottom, b1 at the top.
+const sq = (b1, b0, h) => new THREE.CylinderGeometry(b1 * Math.SQRT2, b0 * Math.SQRT2, h, 4).rotateY(Math.PI / 4).translate(0, h / 2, 0).toNonIndexed();
+// A low hipped roof: a square frustum, scaled to fit.
+const HIP = sq(0.3, 0.5, 1);
 
 // A painted sign: a flat board with text, as its own small mesh.
 function sign(text, { w = 6, h = 1.2, bg = '#24496b', fg = '#ffffff', font = 64, sub = null } = {}) {
@@ -110,43 +133,118 @@ export function buildLandmarks(scene, W) {
     for (const x of [0.4, 1.1]) M.cyl(0.25, 0.2, 0.15, '#c0c6cf', p.x + x, py, p.z - 2.8, 12);
   }
 
-  // ---------- National Maritime Museum and its lookout tower ----------
+  // ---------- National Maritime Museum: weathered oak, steep roofs, a round lookout tower ----------
   {
     const o = LM.museum, y = gy(o.x, o.z) - 0.3;
+    const OAK = '#9d978b', OAK_D = '#878175', OAK_L = '#b0aa9d', ROOF = '#7c786f';
     M.push(o.x, y, o.z, o.rot);
-    M.box(o.w, 7.5, o.d, '#9aa79c');
-    for (let i = 0; i < 22; i++) M.box(0.12, 7.2, o.d + 0.06, '#7f8d84', -o.w / 2 + 0.5 + i * 1.0, 0.2, 0);
-    M.box(o.w - 7, 4.5, 0.2, '#a9d6ee', 2.5, 0.4, o.d / 2);      // glass front
-    M.gable(o.w / 2 + 0.6, 3.5, o.d + 0.8, SLATE, -o.w / 4, 7.5, 0);
-    M.gable(o.w / 2 + 0.6, 3.5, o.d + 0.8, SLATE, o.w / 4, 7.5, 0);
-    // the tower at the west end
-    const tx = -o.w / 2 + 2.5;
-    M.box(5, 19, 5, '#8c998f', tx, 0, 0);
-    for (let i = 0; i < 5; i++) M.box(0.14, 18.5, 5.05, '#77857b', tx - 2 + i, 0.3, 0);
-    M.box(5.4, 3, 5.4, '#a9d6ee', tx, 19, 0);
-    M.box(6, 0.4, 6, '#59646e', tx, 22, 0);
+    M.box(o.w, 6.8, o.d, OAK);
+    for (let i = 0; i < 43; i++) M.box(0.09, 6.7, o.d + 0.06, i % 3 ? OAK_D : OAK_L, -o.w / 2 + 0.5 + i * 0.5, 0.1, 0);
+    for (let i = 0; i < 23; i++) M.box(o.w + 0.06, 6.7, 0.09, i % 3 ? OAK_D : OAK_L, 0, 0.1, -o.d / 2 + 0.5 + i * 0.5);
+    M.box(o.w - 8, 3.2, 0.2, '#a9d6ee', 2.5, 0.4, o.d / 2);      // glass front
+    for (let i = 0; i < 8; i++) M.box(0.12, 3.2, 0.26, '#59646e', 2.5 - (o.w - 8) / 2 + i * ((o.w - 8) / 7), 0.4, o.d / 2);
+    // two boat-shed roofs, each rising steeply to a ridge at the back
+    M.add(prism([[o.d / 2 + 0.5, 0], [-o.d / 2 - 0.4, 0], [-o.d / 2 + 1.6, 7.5]]), ROOF, -o.w / 4, 6.8, 0, null, [o.w / 2 + 0.3, 1, 1]);
+    M.add(prism([[o.d / 2 + 0.5, 0], [-o.d / 2 - 0.4, 0], [-o.d / 2 + 1.6, 5.2]]), OAK_D, o.w / 4, 6.8, 0, null, [o.w / 2 + 0.3, 1, 1]);
+    // the lookout tower: a round stone shaft with a glass gallery on top
+    const tx = -o.w / 2 + 2.6;
+    M.cyl(2.5, 2.7, 18, '#bab3a3', tx, 0, 0, 20);
+    for (const hh of [6, 12]) M.cyl(2.75, 2.75, 0.3, '#a59e8f', tx, hh, 0, 20);
+    for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4; M.box(0.35, 2.2, 0.2, '#3d4650', tx + Math.cos(a) * 2.62, 7 + (i % 2) * 5, Math.sin(a) * 2.62, Math.PI / 2 - a); }
+    M.cyl(3.0, 2.8, 0.5, '#59646e', tx, 18, 0, 20);
+    M.cyl(2.8, 2.8, 2.6, '#a9d6ee', tx, 18.5, 0, 20);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; M.box(0.12, 2.6, 0.12, '#59646e', tx + Math.cos(a) * 2.82, 18.5, Math.sin(a) * 2.82); }
+    M.cyl(3.4, 3.4, 0.45, '#59646e', tx, 21.1, 0, 20);
+    M.cyl(0.9, 1.1, 1.2, '#bab3a3', tx, 21.55, 0, 12);
+    M.cone(1.2, 0.8, '#59646e', tx, 22.75, 0, 12);
     M.pop();
-    add(frame(o, y, sign('National Maritime Museum', { w: 9, h: 1.1, bg: '#1d3f5e', sub: 'Cornwall' }), 2.5, 5.4, o.d / 2 + 0.12));
+    add(frame(o, y, sign('National Maritime Museum', { w: 9, h: 1.1, bg: '#1d3f5e', sub: 'Cornwall' }), 2.5, 4.6, o.d / 2 + 0.14));
     const c = Math.cos(o.rot), s = Math.sin(o.rot);
-    pole(o.x + tx * c, o.z - tx * s, y + 22.4, 4, 'piran');
+    pole(o.x + tx * c, o.z - tx * s, y + 23.5, 3.5, 'piran');
   }
 
-  // ---------- Killigrew Monument: a granite pyramid ----------
+  // ---------- striped beach huts on Events Square ----------
+  LM.huts.forEach((o, i) => {
+    const y = gy(o.x, o.z) - 0.1, c = ['#e8436f', '#ffd23f', '#3fa7e0', '#16a37f', '#7a5ec9'][i % 5];
+    M.push(o.x, y, o.z, o.rot);
+    M.box(o.w, 2.1, o.d, WHITE);
+    for (let k = 0; k < 4; k++) { M.box(0.2, 2.1, o.d + 0.04, c, -o.w / 2 + 0.2 + k * 0.4, 0, 0); M.box(o.w + 0.04, 2.1, 0.2, c, 0, 0, -o.d / 2 + 0.2 + k * 0.4); }
+    M.gable(o.d + 0.3, 0.7, o.w + 0.3, c, 0, 2.1, 0, Math.PI / 2);
+    M.box(0.9, 1.7, 0.08, '#f4efe4', 0, 0.1, o.d / 2 + 0.03);
+    M.pop();
+  });
+
+  // ---------- Killigrew Monument: a tall, slender granite pyramid among copper beeches ----------
   {
     const { x, z } = LM.killigrew, y = gy(x, z);
-    M.box(4.6, 0.5, 4.6, GRANITE_D, x, y - 0.2, z);
-    M.box(3.8, 0.8, 3.8, GRANITE, x, y + 0.3, z);
-    M.add(new THREE.ConeGeometry(2.6, 8, 4).rotateY(Math.PI / 4).translate(0, 4, 0).toNonIndexed(), GRANITE, x, y + 1.1, z);
+    M.box(4.4, 0.45, 4.4, GRANITE_D, x, y - 0.2, z);
+    M.box(3.7, 0.6, 3.7, GRANITE, x, y + 0.25, z);
+    const H = 11, B = 1.6, n = 8;
+    for (let i = 0; i < n; i++) M.add(sq(B * (1 - (i + 1) / n), B * (1 - i / n), H / n), i % 2 ? GRANITE : '#bfb8aa', x, y + 0.85 + H * i / n, z);
+    for (const [bx, bz] of LM.beeches) {
+      const by = gy(bx, bz);
+      M.cyl(0.3, 0.4, 2.6, '#5a4232', bx, by, bz, 8);
+      for (const [dx, dy, dz, r, c] of [[0, 4.2, 0, 2.4, '#7b3b44'], [1.2, 3.6, 0.6, 1.8, '#6a3039'], [-1.1, 3.8, -0.5, 1.9, '#843f49'], [0.2, 5.4, -0.3, 1.6, '#7b3b44']]) M.sph(r, c, bx + dx, by + dy, bz + dz, 1, 0.9, 1, 10, 7);
+    }
   }
 
-  // ---------- the King's Pipe on Custom House Quay ----------
+  // ---------- the King's Pipe: a square brick chimney on a stone base ----------
   {
     const { x, z } = LM.kingsPipe, y = PIER_Y;
-    M.box(2.6, 2.4, 2.6, '#a5523b', x, y, z);
-    M.box(2.9, 0.3, 2.9, '#8a4330', x, y + 2.4, z);
-    M.add(new THREE.CylinderGeometry(0.75, 1.0, 5.5, 8).translate(0, 2.75, 0).toNonIndexed(), '#b05a40', x, y + 2.7, z);
-    M.cyl(1.0, 0.85, 0.5, '#8a4330', x, y + 8.2, z, 8);
-    M.box(0.9, 1.3, 0.1, '#2b1d18', x, y, z + 1.32);
+    M.box(3.0, 1.0, 3.0, '#8d877b', x, y, z);
+    M.add(sq(1.1, 1.5, 0.8), '#9b9588', x, y + 1.0, z);
+    const bricks = ['#a8503a', '#9a4634', '#b25c44'];
+    for (let i = 0; i < 12; i++) M.add(sq(1.05 - (i + 1) * 0.022, 1.05 - i * 0.022, 0.6), bricks[i % 3], x, y + 1.8 + i * 0.6, z);
+    M.box(1.9, 0.35, 1.9, '#8a4330', x, y + 9.0, z);
+    M.box(1.6, 0.3, 1.6, '#9a4634', x, y + 9.35, z);
+    M.box(0.7, 0.5, 0.06, '#6f6a55', x, y + 4.2, z + 0.99);          // the plaque
+    // the octagonal shelter on the quay, with a flag on top
+    const o = LM.shelter;
+    M.cyl(o.r, o.r, 0.25, '#bdb5a8', o.x, y, o.z, 8);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + 0.39; M.cyl(0.08, 0.08, 2.4, WHITE, o.x + Math.cos(a) * (o.r - 0.2), y + 0.25, o.z + Math.sin(a) * (o.r - 0.2), 6); }
+    M.cyl(o.r + 0.4, o.r + 0.4, 0.2, WHITE, o.x, y + 2.55, o.z, 8);
+    M.cone(o.r + 0.4, 1.3, '#2f3f55', o.x, y + 2.75, o.z, 8);
+    pole(o.x, o.z, y + 4.0, 3, 'piran');
+  }
+
+  // ---------- King Charles the Martyr: rubble stone, slate roof, a tower with a blue clock ----------
+  {
+    const o = LM.church, y = gy(o.x, o.z) - 0.3;
+    const STONE = '#8e8475', STONE_D = '#7b7264', QUOIN = '#b3ab9c';
+    M.push(o.x, y, o.z, o.rot);
+    const nw = o.w - 4.2, cx = 2.1;
+    M.box(nw, 6, o.d, STONE, cx, 0, 0);
+    M.gable(nw + 0.4, 3.4, o.d + 0.8, SLATE, cx, 6, 0);
+    for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const wx = cx - nw / 2 + 1.8 + i * ((nw - 3.6) / 2), wz = sz * (o.d / 2 + 0.03);
+      M.box(1.0, 2.2, 0.12, '#45556a', wx, 1.8, wz);
+      M.gable(0.12, 0.7, 1.0, '#45556a', wx, 4.0, wz, Math.PI / 2);
+      M.box(1.3, 0.15, 0.2, QUOIN, wx, 1.7, wz);
+    }
+    M.box(0.12, 2.8, 2.0, '#45556a', cx + nw / 2 + 0.03, 2, 0);
+    M.gable(0.12, 1.0, 2.0, '#45556a', cx + nw / 2 + 0.03, 4.8, 0);
+    M.box(2.4, 3, 2.2, STONE_D, cx - 1, 0, o.d / 2 + 1.1);            // porch
+    M.gable(2.4, 1.2, 2.9, SLATE, cx - 1, 3, o.d / 2 + 1.1, Math.PI / 2);
+    M.box(1.2, 2.1, 0.1, '#3b2a20', cx - 1, 0, o.d / 2 + 2.23);
+    // the tower at the west end
+    const tx = -o.w / 2 + 2.1, TH = 15;
+    M.box(4.2, TH, 4.2, STONE_D, tx, 0, 0);
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    for (const [a, b] of corners) M.box(0.5, TH, 0.5, QUOIN, tx + a * 1.9, 0, b * 1.9);
+    for (const hh of [5.5, 10.5, TH - 0.3]) M.box(4.5, 0.3, 4.5, QUOIN, tx, hh, 0);
+    for (let i = -1; i <= 1; i++) for (const sd of [-1, 1]) { M.box(0.7, 0.8, 0.4, STONE_D, tx + i * 1.4, TH, sd * 1.9); M.box(0.4, 0.8, 0.7, STONE_D, tx + sd * 1.9, TH, i * 1.4); }
+    for (const [a, b] of corners) { M.box(0.5, 1.3, 0.5, QUOIN, tx + a * 1.9, TH, b * 1.9); M.cone(0.32, 1.3, QUOIN, tx + a * 1.9, TH + 1.3, b * 1.9, 4); }
+    for (const sd of [-1, 1]) { M.box(0.9, 1.6, 0.12, '#2c2f36', tx, 11.6, sd * 2.13); M.box(0.12, 1.6, 0.9, '#2c2f36', tx - 2.13, 11.6, sd * 0); }
+    // clock faces: blue with gold rims and hands, on three sides
+    const clock = (x, z, ry) => {
+      M.push(x, 8.3, z, ry);
+      M.add(U.cyl(18), '#2f5f9e', 0, 0, 0, [Math.PI / 2, 0, 0], [0.85, 0.1, 0.85]);
+      M.add(U.torus(0.09), '#d9b54a', 0, 0, 0.1, null, [0.85, 0.85, 0.85]);
+      M.box(0.08, 0.6, 0.05, '#e8c860', 0, 0, 0.14); M.box(0.45, 0.08, 0.05, '#e8c860', 0.2, 0, 0.14);
+      M.pop();
+    };
+    clock(tx, 2.1, 0); clock(tx, -2.1, Math.PI); clock(tx - 2.1, 0, -Math.PI / 2);
+    M.pop();
   }
 
   // ---------- The Moor: the town Christmas tree and the art gallery ----------
@@ -165,14 +263,28 @@ export function buildLandmarks(scene, W) {
     for (const [dx, dz, c, s] of [[2, 1.4, '#e8436f', 0.9], [-1.6, 2.1, '#3fa7e0', 0.7], [1.1, -2.2, '#ffd23f', 0.8], [-2.2, -1, '#5fe36b', 0.6]]) {
       M.box(s, s * 0.8, s, c, x + dx, y, z + dz); M.box(s + 0.04, s * 0.8 + 0.02, 0.15, '#ffffff', x + dx, y, z + dz);
     }
+    // Passmore Edwards building (Art Gallery and library): granite, Dutch gables, a copper cupola
     const o = LM.gallery, gy0 = gy(o.x, o.z) - 0.3;
     M.push(o.x, gy0, o.z, o.rot);
-    M.box(o.w, 8.5, o.d, GRANITE);
-    M.box(o.w + 0.4, 0.6, o.d + 0.4, GRANITE_D, 0, 8.5, 0);
-    M.gable(o.w * 0.5, 2, 0.6, GRANITE_D, 0, 9.1, o.d / 2 - 0.3);
-    for (let i = 0; i < 4; i++) for (let f = 0; f < 2; f++) { M.box(1.2, 2, 0.15, '#3c5f86', -o.w / 2 + 1.6 + i * 2.25, 1.2 + f * 3.6, o.d / 2); M.cyl(0.6, 0.6, 0.15, '#3c5f86', -o.w / 2 + 1.6 + i * 2.25, 3.2 + f * 3.6, o.d / 2, 10); }
+    M.box(o.w, 7.5, o.d, GRANITE);
+    M.gable(o.w + 0.3, 2.4, o.d + 0.4, SLATE, 0, 7.5, 0);
+    for (const sx of [-1, 1]) {
+      const gx = sx * (o.w / 2 - 1.8), fz = o.d / 2 - 0.2;
+      M.box(3.6, 0.25, 0.8, GRANITE_D, gx, 7.3, fz + 0.1);
+      M.box(3.4, 1.4, 0.5, GRANITE, gx, 7.5, fz);
+      M.box(2.4, 1.0, 0.5, GRANITE, gx, 8.9, fz);
+      M.gable(0.5, 0.8, 2.7, GRANITE_D, gx, 9.9, fz, Math.PI / 2);
+      arch(M, 1.4, 3.0, GLASS, gx, 3.8, o.d / 2 + 0.03);
+      arch(M, 0.8, 1.3, GLASS, gx, 7.7, o.d / 2 + 0.06);
+      for (const dx of [-0.85, 0.85]) arch(M, 0.8, 2.0, GLASS, gx + dx, 0.8, o.d / 2 + 0.03);
+    }
+    arch(M, 1.6, 2.8, '#4a3626', 0, 0, o.d / 2 + 0.03);
+    M.box(2.4, 0.3, 0.6, GRANITE_D, 0, 2.9, o.d / 2 + 0.1);
+    M.cyl(0.9, 0.95, 1.3, GRANITE_D, 0, 9.3, 0, 12);
+    M.dome(1.0, '#5fa89a', 0, 10.6, 0, 1.1, 12);
+    M.cyl(0.06, 0.06, 0.8, '#5fa89a', 0, 11.6, 0, 6);
     M.pop();
-    add(frame(o, gy0, sign('Falmouth Art Gallery', { w: 6.5, h: 0.9, bg: '#5a4632' }), 0, 7.4, o.d / 2 + 0.12));
+    add(frame(o, gy0, sign('Falmouth Art Gallery', { w: 4.4, h: 0.6, bg: '#2f6f8a' }), 0, 3.35, o.d / 2 + 0.42));
   }
 
   // ---------- The Falmouth Hotel ----------
@@ -192,6 +304,12 @@ export function buildLandmarks(scene, W) {
       M.box(1.3, 0.15, 0.3, '#ffffff', x, 1.5 + f * 3.1, o.d / 2);
     }
     for (let i = 0; i < 7; i++) M.box(1.1, 1.3, 1.4, SLATE, -o.w / 2 + 5 + i * ((o.w - 10) / 6), 15.4, o.d / 2 - 0.4);
+    // green iron balconies along the upper floors
+    for (let f = 1; f < 4; f++) {
+      M.box(o.w - 9.6, 0.12, 0.9, '#2f6b4f', 0, f * 3.1 + 0.3, o.d / 2 + 0.45);
+      M.box(o.w - 9.6, 0.08, 0.06, '#2f6b4f', 0, f * 3.1 + 1.15, o.d / 2 + 0.88);
+      for (let i = 0; i <= 18; i++) M.box(0.05, 0.85, 0.05, '#2f6b4f', -(o.w - 9.6) / 2 + i * ((o.w - 9.6) / 18), f * 3.1 + 0.35, o.d / 2 + 0.88);
+    }
     M.box(5, 0.5, 2.6, '#ffffff', 0, 3.2, o.d / 2 + 1.2);
     for (const sx of [-2.2, 2.2]) M.cyl(0.2, 0.2, 3.2, '#ffffff', sx, 0, o.d / 2 + 2.3, 10);
     M.box(2, 2.6, 0.2, '#5b3a26', 0, 0, o.d / 2 + 0.05);
@@ -220,6 +338,36 @@ export function buildLandmarks(scene, W) {
       M.box(1.0, 0.45, 1.4, '#6b4a30', cx, cy, cz, Math.PI / 2 - a);
       M.add(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 10).rotateX(Math.PI / 2).toNonIndexed(), '#2d2f36', cx + Math.cos(a) * 0.5, cy + 0.75, cz + Math.sin(a) * 0.5, [0, Math.PI / 2 - a, 0]);
     }
+    // the gatehouse block on the keep's west side, with a square turret
+    {
+      const gh = LM.gatehouse, yy = gy(gh.x, gh.z) - 0.3;
+      M.box(gh.w, 8, gh.d, GRANITE, gh.x, yy, gh.z);
+      for (let i = 0; i < 5; i++) for (const sz of [-1, 1]) M.box(0.8, 0.8, 0.5, GRANITE, gh.x - gh.w / 2 + 0.6 + i * 1.2, yy + 8, gh.z + sz * (gh.d / 2 - 0.25));
+      for (let i = 0; i < 6; i++) M.box(0.5, 0.8, 0.8, GRANITE, gh.x - gh.w / 2 + 0.25, yy + 8, gh.z - gh.d / 2 + 0.7 + i * 1.3);
+      for (const dz of [-2.2, 2.2]) M.box(0.1, 1.1, 0.8, '#3d3833', gh.x - gh.w / 2 - 0.03, yy + 4.6, gh.z + dz);
+      M.box(0.1, 2.6, 1.6, '#4a3a2c', gh.x - gh.w / 2 - 0.03, yy + 0.3, gh.z);
+      const tx = gh.x - gh.w / 2 + 1, tz = gh.z + gh.d / 2 - 1;
+      M.box(2, 11.5, 2, GRANITE, tx, yy, tz);
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) M.box(0.6, 0.7, 0.6, GRANITE, tx + a * 0.7, yy + 11.5, tz + b * 0.7);
+    }
+    // the Georgian barracks: granite, two floors of sash windows, a pediment in the middle
+    {
+      const b = LM.barracks, yy = gy(b.x, b.z) - 0.3;
+      M.push(b.x, yy, b.z, b.rot);
+      M.box(b.w, 6.2, b.d, '#c2b9a6');
+      M.box(b.w + 0.2, 0.3, b.d + 0.2, '#a9a090', 0, 6.2, 0);
+      M.add(HIP, SLATE, 0, 6.5, 0, null, [b.w * 2.1, 2.2, b.d * 2.4]);
+      M.box(4.5, 6.6, 0.4, '#cfc6b3', 0, 0, b.d / 2);
+      M.gable(0.4, 1.5, 4.9, '#cfc6b3', 0, 6.6, b.d / 2, Math.PI / 2);
+      for (let f = 0; f < 2; f++) for (let i = 0; i < 9; i++) {
+        const x = -b.w / 2 + 1.2 + i * ((b.w - 2.4) / 8), z = b.d / 2 + (Math.abs(x) < 2.3 ? 0.22 : 0.02);
+        if (f === 0 && i === 4) { M.box(1.2, 2.3, 0.12, '#3a4a5c', x, 0, z); continue; }
+        M.box(0.9, 1.4, 0.12, GLASS, x, 0.9 + f * 3, z);
+        M.box(1.1, 0.12, 0.2, WHITE, x, 0.85 + f * 3, z);
+      }
+      for (const x of [-7, 0, 7]) M.box(0.8, 1.6, 0.8, '#a9a090', x, 7.6, 0);
+      M.pop();
+    }
     // the curtain wall and its gatehouses
     for (const s of castleWallPieces()) {
       const yy = gy(s.x, s.z) - 0.6;
@@ -246,13 +394,13 @@ export function buildLandmarks(scene, W) {
   {
     const o = LM.pavilion, y = gy(o.x, o.z) - 0.3;
     M.push(o.x, y, o.z, o.rot);
-    M.box(o.w, 5.2, o.d, WHITE);
-    M.box(o.w - 1.5, 3.6, 0.2, '#a9d6ee', 0, 0.6, o.d / 2);
-    for (let i = 0; i < 7; i++) M.box(0.16, 3.6, 0.3, WHITE, -o.w / 2 + 1 + i * ((o.w - 2) / 6), 0.6, o.d / 2 + 0.05);
+    M.box(o.w, 5.2, o.d, '#efdc9e');
+    for (const sx of [-1, 1]) { arch(M, 3.8, 4.3, WHITE, sx * 3.8, 0.4, o.d / 2 + 0.02); arch(M, 3.3, 4.0, GLASS, sx * 3.8, 0.55, o.d / 2 + 0.05); M.box(0.1, 3.4, 0.16, WHITE, sx * 3.8, 0.55, o.d / 2 + 0.07); }
+    M.box(1.6, 2.4, 0.12, '#2f6fd6', 0, 0, o.d / 2 + 0.03);
     M.box(o.w + 0.4, 0.4, o.d + 0.4, '#e5ded0', 0, 5.2, 0);
-    M.dome(2.6, '#5fb59a', 0, 5.6, 0, 0.9, 16);
-    M.cyl(0.25, 0.25, 1.2, '#5fb59a', 0, 7.8, 0, 8);
-    for (const sx of [-1, 1]) M.dome(1.4, '#5fb59a', sx * (o.w / 2 - 1.4), 5.6, 0, 0.8, 12);
+    M.add(HIP, SLATE, 0, 5.6, 0, null, [o.w * 1.25, 1.6, o.d * 1.6]);
+    M.box(4, 1.3, 2.4, '#cfe6f2', 0, 6.9, 0);                             // the glass lantern
+    M.add(sq(0, 1, 1), SLATE, 0, 8.2, 0, null, [2.2, 0.8, 1.4]);
     M.pop();
     add(frame(o, y, sign('Princess Pavilion', { w: 5.5, h: 0.8, bg: '#3f8a76' }), 0, 4.55, o.d / 2 + 0.2));
     const b = LM.bandstand, by = gy(b.x, b.z);
@@ -391,6 +539,35 @@ export function buildLandmarks(scene, W) {
     for (let i = 0; i < 5; i++) f.box(0.1, 1, 6, '#9fd2ef', -1.72, 1.4, -1);
     const ferry = f.mesh(); ferry.position.set(-158, WATER_Y, -199); ferry.rotation.y = -1.07; add(ferry);
     bobbers.push({ m: ferry, a: 1, y: WATER_Y, k: 0.6 });
+  }
+
+  // ---------- Prince of Wales Pier: white railings, black lamp posts, ferry kiosks ----------
+  {
+    const pier = PATHS.find((p) => p.name === 'pier'), L = pathLength(pier.pts);
+    const deckY = (x, z) => Math.max(PIER_Y, gy(x, z));
+    for (let s = 3; s < L; s += 2) {
+      const a = along(pier.pts, s), b = along(pier.pts, Math.min(L, s + 2)), dl = Math.hypot(a.dx, a.dz) || 1;
+      const nx = -a.dz / dl, nz = a.dx / dl;
+      for (const side of [-1, 1]) {
+        const px = a.x + nx * 1.35 * side, pz = a.z + nz * 1.35 * side, qx = b.x + nx * 1.35 * side, qz = b.z + nz * 1.35 * side, y = deckY(px, pz);
+        M.box(0.1, 1.05, 0.1, WHITE, px, y, pz);
+        for (const hh of [0.5, 1.0]) M.rod([px, y + hh, pz], [qx, y + hh, qz], 0.035, WHITE);
+        if ((Math.round(s) - 3) % 10 === (side > 0 ? 0 : 4)) {
+          M.cyl(0.07, 0.1, 3.4, '#22252b', px, y, pz, 6);
+          M.box(0.34, 0.45, 0.34, '#22252b', px, y + 3.4, pz);
+          M.box(0.24, 0.32, 0.24, '#fff1b8', px, y + 3.45, pz);
+          M.cone(0.3, 0.25, '#22252b', px, y + 3.85, pz, 4);
+        }
+      }
+    }
+    const { x, z } = LM.kiosks, ky = gy(x, z) - 0.05;
+    [['#2f6fd6', '#ffd23f'], ['#e2563b', '#ffffff'], ['#16a37f', '#ffffff']].forEach(([c, t], i) => {
+      const kx = x + (i - 1) * 1.0;
+      M.cyl(0.48, 0.48, 2.2, c, kx, ky, z, 8);
+      M.box(0.6, 0.7, 0.98, '#f4efe4', kx, ky + 1.0, z);
+      M.cone(0.62, 0.55, t, kx, ky + 2.2, z, 8);
+    });
+    add(frame({ x, z: z + 0.6, rot: 0 }, ky, sign('FERRIES', { w: 2.4, h: 0.45, bg: '#2f6fd6', font: 70 }), 0, 2.95, 0));
   }
 
   // ---------- gulls wheeling over the harbour ----------

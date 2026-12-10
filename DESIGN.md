@@ -52,3 +52,23 @@ Run `npm run stamp` before committing anything that goes live. It puts a version
 - The ending message and sign-off (`js/content.js`): "Love from Jen and Beef xx", as in the other games.
 - The name "The Falmouth Cat Rescue" and the folder and repo name `falmouth-cats`.
 - Not tried on a real phone yet.
+
+## Real Falmouth reference
+
+Shapes and colours come from open-licence Wikimedia Commons photos (listed in `tools/photo-refs.md`; none are shipped). The look stays cartoon, but each place should be recognisable.
+
+- **High street** (Church St, Market St, Arwenack St, High St): three-storey Georgian terraces, flat fronts, white sash windows. Painted render in pale blue, cream, white, lemon and lilac, with some grey granite ashlar and the odd red brick front. Dark painted shopfronts (bottle green, teal, navy, maroon, black) with big windows. Grey granite paving, bunting strung across the street. Slate roofs, chimney stacks with pots.
+- **King Charles the Martyr church** on Church Street: grey-brown rubble stone, slate roof, tall square tower with pinnacles and a blue clock face.
+- **The Moor**: Passmore Edwards building (Art Gallery and library) in grey granite with Dutch gables, arched windows and a small green copper cupola. The Seven Stars pub, black and white.
+- **National Maritime Museum**: weathered grey oak cladding, steep one-sided roof slopes, round stone lookout tower with a glass top. Striped beach huts on the granite paving of Events Square.
+- **King's Pipe**: square red brick chimney, tapering, on a stone base with a sloped plinth, next to a white pasty shop.
+- **Killigrew Monument**: tall, slender granite pyramid (about three times as tall as it is wide) on a low plinth, among copper beech trees.
+- **Custom House Quay**: inner harbour inside granite rubble quay walls, small boats, an octagonal shelter, flagpoles.
+- **Prince of Wales Pier**: flat grey deck, white railings, black lamp posts, flagpoles, bright ferry ticket kiosks at the shore end, ferries alongside.
+- **Docks**: tall lattice cranes (grey, red), big sheds, ships in dry dock.
+- **Falmouth Hotel**: big cream Victorian block, five storeys, green iron balconies, French mansard roofs with dormers, behind a granite rubble wall.
+- **Cliff Road and the seafront**: road above the beach with a low granite wall, wooden shelters with hipped roofs, old lamp posts, cabbage palms, agapanthus. White hotels with gables behind.
+- **Gyllyngvase**: pale sand, beach café, black iron railings. **Castle Beach**: shingle and rocks with beach huts under the cliff. **Swanpool**: small sandy cove between low cliffs, lake behind.
+- **Queen Mary Gardens**: lawns with round flower beds (red, pink, white), cabbage palms, tall Monterey pines.
+- **Pendennis Castle**: round granite keep inside a low ring wall, a square gatehouse block with a small turret, Georgian barracks with a pediment. **Little Dennis**: a small square stone blockhouse on the rocks at the Point.
+- **Flushing** across the water: colourful terraces stepping up a green hill.

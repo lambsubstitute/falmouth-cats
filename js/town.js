@@ -7,6 +7,11 @@ import { SHOP_STREETS } from './sights.js';
 export const PAINT = ['#fbf6ea', '#f6e7c1', '#cfe5ec', '#f4d3d3', '#d7e8c8', '#fff3b0', '#e8d6f0', '#f3c9a7', '#ffffff', '#bfd8f2', '#f6e0e8', '#e2efe4'];
 export const SHOPFRONT = ['#2f5d8a', '#b8323b', '#2e7d5b', '#6b3f86', '#d98b1c', '#1f6f78', '#8a2f4a', '#3a3a46'];
 export const ROOFS = ['#4f5866', '#58606c', '#6b5f58', '#4a4f5c'];
+// The high street, from photos: Georgian fronts in pale blue, cream, white, lemon
+// and lilac, some grey granite and the odd red brick, over dark painted shopfronts.
+export const GEORGIAN = ['#cfe0ea', '#f3e6c4', '#f7f5ef', '#f4e7a1', '#ddd3e8', '#bdb7ac', '#e9eef2', '#f0dccb', '#cfe0ea', '#f7f5ef', '#a8604a'];
+export const FASCIA = ['#1f4d3a', '#1f5f66', '#22324f', '#5c2333', '#1e1e24', '#2f5d8a', '#6b3f86', '#2e6b5b'];
+export const SHOP_NAMES = ['Pasties', 'Books', 'Gifts', 'Café', 'Fudge', 'Surf Shop', 'Gallery', 'Deli', 'Toys', 'Bakery', 'Fish & Chips', 'Ice Cream', 'Florist', 'Sweets', 'Chandlery', 'Bike Hire'];
 
 export function placeHouses(MAP, g, reserved, seed = 7) {
   const rand = rng(seed);
@@ -25,12 +30,13 @@ export function placeHouses(MAP, g, reserved, seed = 7) {
     const poly = rectPoly(cx, cz, w + 0.6, d + 0.6, rot);
     if (!fits(poly)) return false;
     g.block({ poly: rectPoly(cx, cz, w, d, rot) });
-    const floors = shop ? 2 + (rand() < 0.5) : 2 + (rand() < 0.3);
+    const floors = shop ? 3 - (rand() < 0.25) : 2 + (rand() < 0.3);
     houses.push({
       x: cx, z: cz, w, d, rot, floors, h: floors * 2.9 + 0.4,
-      color: PAINT[Math.floor(rand() * PAINT.length)], roof: ROOFS[Math.floor(rand() * ROOFS.length)],
+      color: (SHOP_STREETS.has(street) ? GEORGIAN : PAINT)[Math.floor(rand() * (SHOP_STREETS.has(street) ? GEORGIAN : PAINT).length)], roof: ROOFS[Math.floor(rand() * ROOFS.length)],
       trim: rand() < 0.3 ? '#2f4f6f' : '#ffffff', door: SHOPFRONT[Math.floor(rand() * SHOPFRONT.length)],
-      shop: shop ? SHOPFRONT[Math.floor(rand() * SHOPFRONT.length)] : null, street, chimney: rand() < 0.6, seed: rand(),
+      shop: shop ? FASCIA[Math.floor(rand() * FASCIA.length)] : null, sign: Math.floor(rand() * SHOP_NAMES.length), awning: rand() < 0.3,
+      street, chimney: rand() < 0.6 || shop, seed: rand(),
     });
     return true;
   }

@@ -17,6 +17,19 @@ export const LM = {
   bandstand: { x: -64, z: 94 },
   cafe: { x: -116, z: 138.5, w: 6, d: 4, rot: 0.75 },
   swanCafe: { x: -309, z: 250, w: 6, d: 4, rot: 0.6 },
+  // King Charles the Martyr, the parish church on Church Street (tower at the west end)
+  church: { x: -131.5, z: -79.5, w: 14, d: 7, rot: 2.34 },
+  // striped beach huts on Events Square, in front of the museum
+  huts: [-6.5, -4, -1.5, 1, 3.5].map((x) => ({ x, z: -43, w: 1.6, d: 1.6, rot: Math.PI })),
+  // the octagonal shelter on Custom House Quay
+  shelter: { x: -83, z: -76, r: 1.9 },
+  // ferry ticket kiosks at the shore end of the Prince of Wales Pier
+  kiosks: { x: -189, z: -167 },
+  // Pendennis Castle: the gatehouse block on the keep's west side, and the Georgian barracks
+  gatehouse: { x: 220.5, z: 90, w: 6, d: 8, rot: 0 },
+  barracks: { x: 229, z: 74.5, w: 20, d: 4.5, rot: 0 },
+  // copper beeches by the Killigrew Monument
+  beeches: [[-57.6, -23.6], [-47, -16.5]],
 };
 
 // Castle wall gates: where the castle footpath goes through.
@@ -51,6 +64,9 @@ export function solids() {
     { circle: [LM.tree.x, LM.tree.z, 1.6] }, r(LM.gallery),
     r(LM.hotel), { circle: [LM.keep.x, LM.keep.z, 10.5] }, { circle: [LM.dennis.x, LM.dennis.z, 3.6] },
     r(LM.pavilion), { circle: [LM.bandstand.x, LM.bandstand.z, 3.4] }, r(LM.cafe), r(LM.swanCafe),
+    r(LM.church), ...LM.huts.map((h) => r(h)), { circle: [LM.shelter.x, LM.shelter.z, LM.shelter.r] },
+    { circle: [LM.kiosks.x, LM.kiosks.z, 1.3] }, r(LM.gatehouse), r(LM.barracks),
+    ...LM.beeches.map(([x, z]) => ({ circle: [x, z, 0.6] })),
   ];
   // the pen's fence: four sides
   const p = LM.pen;
