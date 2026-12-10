@@ -275,7 +275,14 @@ function drawMap(cv, big) {
   c.drawImage(mapBase, X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s);
   if (big) {
     c.font = `800 ${Math.max(11, s * 9)}px 'Baloo 2', sans-serif`; c.textAlign = 'center'; c.fillStyle = '#2b2140';
-    for (const st of SIGHTS) { c.fillStyle = 'rgba(255,255,255,0.75)'; const tw = c.measureText(st.name).width; c.fillRect(X(st.x) - tw / 2 - 4, Z(st.z) - 22, tw + 8, 18); c.fillStyle = '#2b2140'; c.fillText(st.name, X(st.x), Z(st.z) - 8); }
+    // labels that would overlap one already drawn are left off (small phone screens)
+    const placed = [];
+    for (const st of SIGHTS) {
+      const tw = c.measureText(st.name).width, bx = Math.min(w - tw - 12, Math.max(4, X(st.x) - tw / 2 - 4)), by = Z(st.z) - 22, bw = tw + 8, bh = 18;
+      if (placed.some(([x, y, w2, h2]) => bx < x + w2 && x < bx + bw && by < y + h2 && y < by + bh)) continue;
+      placed.push([bx, by, bw, bh]);
+      c.fillStyle = 'rgba(255,255,255,0.75)'; c.fillRect(bx, by, bw, bh); c.fillStyle = '#2b2140'; c.fillText(st.name, bx + bw / 2, Z(st.z) - 8);
+    }
   }
   // cats waiting
   for (const cat of rescue.cats) if (cat.state === 'free') {
@@ -491,9 +498,9 @@ const walk = (x, z) => {
 // How far back the camera can sit before a building is in the way.
 function clearDistance(px, py, pz, dx, dy, dz, max) {
   const g = W.terrain;
-  for (let k = 2; k <= max; k += 0.5) {
+  for (let k = 1; k <= max; k += 0.5) {
     const x = px + dx * k, y = py + dy * k, z = pz + dz * k, i = g.idx(x, z);
-    if (i >= 0 && g.blocked[i] && g.type[i] !== T.PARK && y < g.h[i] + 13) return Math.max(2.5, k - 0.8);
+    if (i >= 0 && g.blocked[i] && g.type[i] !== T.PARK && y < g.h[i] + 13) return Math.max(1.2, k - 0.8);
   }
   return max;
 }
@@ -552,6 +559,12 @@ function frame(now) {
     p.model.root.rotation.y = p.h;
     p.model.update(dt, c.moving || 0);
     p.model.tag.visible = i !== rescue.player;
+    // keep name tags a steady size on screen: they shrink when someone walks right up to the camera
+    if (!p.tagBase) p.tagBase = p.model.tag.scale.clone();
+    const toCam = camera.position.distanceTo(p.model.root.position);
+    p.model.tag.scale.copy(p.tagBase).multiplyScalar(Math.min(1, Math.max(0.25, toCam / 14)));
+    // when a wall pushes the camera right up behind you, hide your own figure so it can't fill the screen
+    p.model.root.visible = i !== rescue.player || toCam > 3.2;
     const tr = trails[i], last = tr[tr.length - 1];
     if (!last || Math.hypot(last[0] - c.x, last[1] - c.z) > 0.3) { tr.push([c.x, c.z]); if (tr.length > 120) tr.shift(); }
     // their cats follow in a line
@@ -649,6 +662,7 @@ function frame(now) {
 window.__cats = {
   get rescue() { return rescue; }, get state() { return state; },
   tp(x, z) { rescue.me.x = x; rescue.me.z = z; },
+  cam() { return { cam: camera.position.toArray().map((v) => +v.toFixed(2)), me: [rescue.me.x, rescue.me.z], camD, yaw, pitch }; },
   look(y, p, d) { yaw = y; if (p !== undefined) pitch = p; if (d !== undefined) camDist = d; },
   info() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: renderer.getPixelRatio() }; },
 };

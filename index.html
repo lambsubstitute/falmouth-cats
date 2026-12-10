@@ -93,7 +93,7 @@
   #pickrow { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; justify-content: center; }
   #pickrow .who { opacity: .75; width: 76px; height: 76px; }
   #pickrow .who.me { opacity: 1; }
-  #title .ver { position: absolute; right: 10px; bottom: 6px; font-size: 11px; color: rgba(255,255,255,.7); }
+  #title .ver { position: absolute; left: 12px; bottom: 8px; font-size: 11px; color: rgba(255,255,255,.7); }
   #title .made { font-family: Caveat, cursive; font-size: clamp(24px, 4vw, 38px); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); margin-top: 16px; }
   #title .osm { position: absolute; bottom: 8px; right: 12px; font-size: 12px; color: rgba(255,255,255,.85); }
   #ending .sheet { text-align: center; max-width: 720px; }
@@ -107,6 +107,7 @@
 
   @media (max-width: 700px) {
     #minimap { display: none; }
+    #counter { flex-direction: column; align-items: flex-start; gap: 0; border-radius: 16px; line-height: 1.15; }
     #counter { font-size: 16px; padding: 5px 12px; gap: 10px; }
     .hbtn { font-size: 14px; padding: 5px 10px; }
     #topbtns { gap: 5px; }
@@ -144,7 +145,7 @@
   <button class="big" id="btn-start" disabled>Loading Falmouth…</button>
   <div class="made">Made for Susie, Steve, Lucy, Sophie and Alex · Christmas 2026</div>
   <div class="osm">Map data © OpenStreetMap contributors</div>
-  <div class="ver">v261210-1019</div>
+  <div class="ver">v261210-1051</div>
 </div>
 
 <div class="modal" id="mapmodal"><div class="sheet">
@@ -183,30 +184,30 @@
 {
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "./js/catmodel.js": "./js/catmodel.js?v=261210-1019",
-    "./js/cats-data.js": "./js/cats-data.js?v=261210-1019",
-    "./js/content.js": "./js/content.js?v=261210-1019",
-    "./js/family.js": "./js/family.js?v=261210-1019",
-    "./js/figure.js": "./js/figure.js?v=261210-1019",
-    "./js/geom.js": "./js/geom.js?v=261210-1019",
-    "./js/kit.js": "./js/kit.js?v=261210-1019",
-    "./js/landmarks.js": "./js/landmarks.js?v=261210-1019",
-    "./js/main.js": "./js/main.js?v=261210-1019",
-    "./js/mapdata.js": "./js/mapdata.js?v=261210-1019",
-    "./js/merge.js": "./js/merge.js?v=261210-1019",
-    "./js/nav.js": "./js/nav.js?v=261210-1019",
-    "./js/people.js": "./js/people.js?v=261210-1019",
-    "./js/rescue.js": "./js/rescue.js?v=261210-1019",
-    "./js/setup.js": "./js/setup.js?v=261210-1019",
-    "./js/sights.js": "./js/sights.js?v=261210-1019",
-    "./js/solids.js": "./js/solids.js?v=261210-1019",
-    "./js/terrain.js": "./js/terrain.js?v=261210-1019",
-    "./js/town.js": "./js/town.js?v=261210-1019",
-    "./js/world.js": "./js/world.js?v=261210-1019"
+    "./js/catmodel.js": "./js/catmodel.js?v=261210-1051",
+    "./js/cats-data.js": "./js/cats-data.js?v=261210-1051",
+    "./js/content.js": "./js/content.js?v=261210-1051",
+    "./js/family.js": "./js/family.js?v=261210-1051",
+    "./js/figure.js": "./js/figure.js?v=261210-1051",
+    "./js/geom.js": "./js/geom.js?v=261210-1051",
+    "./js/kit.js": "./js/kit.js?v=261210-1051",
+    "./js/landmarks.js": "./js/landmarks.js?v=261210-1051",
+    "./js/main.js": "./js/main.js?v=261210-1051",
+    "./js/mapdata.js": "./js/mapdata.js?v=261210-1051",
+    "./js/merge.js": "./js/merge.js?v=261210-1051",
+    "./js/nav.js": "./js/nav.js?v=261210-1051",
+    "./js/people.js": "./js/people.js?v=261210-1051",
+    "./js/rescue.js": "./js/rescue.js?v=261210-1051",
+    "./js/setup.js": "./js/setup.js?v=261210-1051",
+    "./js/sights.js": "./js/sights.js?v=261210-1051",
+    "./js/solids.js": "./js/solids.js?v=261210-1051",
+    "./js/terrain.js": "./js/terrain.js?v=261210-1051",
+    "./js/town.js": "./js/town.js?v=261210-1051",
+    "./js/world.js": "./js/world.js?v=261210-1051"
   }
 }
 </script>
-<script type="module" src="./js/main.js?v=261210-1019"></script>
+<script type="module" src="./js/main.js?v=261210-1051"></script>
 <!-- Visitor counts (GoatCounter: no cookies, no personal data). It ignores file:// and localhost, so local copies and test runs aren't counted. -->
 <script data-goatcounter="https://lambsubstitute.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- Play time (GoatCounter events): one event per visit at 1, 5, 15 and 30 minutes, counting only time the tab is on screen. -->
