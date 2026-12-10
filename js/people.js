@@ -7,8 +7,9 @@ import { canvasTex, texMat, textSprite } from './kit.js';
 import { FAMILY } from './family.js';
 
 export const LOOKS = {
-  // blonde, shoulder length with a side fringe; tortoiseshell sunglasses
-  susie: { woman: true, skin: '#f1cdb4', hair: '#dcc595', style: 'bob', len: -0.55, legs: '#2c3e66', shoes: '#ffffff', iris: '#5a7a8a', size: 0.93, shades: '#5a3a22', lens: '#3a2a22' },
+  // ash blonde, darker at the roots, parted in the middle, shoulder length with the ends
+  // flicking out; blue-grey eyes
+  susie: { woman: true, skin: '#f1cdb4', hair: '#d4bf92', roots: '#c2ab80', style: 'long', part: true, flick: true, len: -0.52, legs: '#2c3e66', shoes: '#ffffff', iris: '#7d949c', size: 0.93, lips: '#c46a6c' },
   // short silver-grey hair, a touch of stubble, black wraparound sunglasses
   steve: { woman: false, skin: '#efc2a2', hair: '#cfcfca', style: 'short', legs: '#3b4b5e', shoes: '#33302e', iris: '#4a6f99', size: 1.0, stubble: '#dcc0ab', shades: '#1c1c20', lens: '#1c1c22', wrap: true },
   // long, wavy, dark auburn with a purple tint; round dark-framed glasses
@@ -40,7 +41,7 @@ function jumperTex(colour) {
 
 function hairdo(f, L) {
   const h = L.hair, hl = pale(h, 0.12), hd = dark(h, 0.15);
-  f.scalp(h, { hairline: L.style === 'short' || L.style === 'messy' || L.style === 'curly' ? 1.0 : 1.15, tilt: -0.42, back: 2.05 });
+  f.scalp(L.roots || h, { hairline: L.style === 'short' || L.style === 'messy' || L.style === 'curly' ? 1.0 : 1.15, tilt: -0.42, back: 2.05 });
   if (L.style === 'curly') {
     // a mop of curls: piled on top, over the forehead and round the back
     const R = (i) => Math.sin(i * 12.9898) * 0.5 + 0.5;
@@ -64,7 +65,11 @@ function hairdo(f, L) {
   }
   // fringe and sides
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-    if (L.part) { f.strand([[3 * s, 80, 0.4], [30 * s, 62 - i * 4, 0.43], [62 * s, 30 - i * 6, 0.445], [76 * s + 3 * i * s, -4, 0.44], [74 * s + 5 * i * s, -34, 0.46]], [0.028, 0.06, 0.064, 0.06, 0.04], [h, hl, hd, h][i], 18); continue; }
+    if (L.part) {
+      const end = L.flick ? [[76 * s + 3 * i * s, -4, 0.44], [80 * s + 4 * i * s, -26, 0.47], [86 * s + 4 * i * s, -34, 0.53]] : [[76 * s + 3 * i * s, -4, 0.44], [74 * s + 5 * i * s, -34, 0.46]];
+      f.strand([[3 * s, 80, 0.4], [30 * s, 62 - i * 4, 0.43], [62 * s, 30 - i * 6, 0.445], ...end], L.flick ? [0.028, 0.06, 0.064, 0.06, 0.05, 0.03] : [0.028, 0.06, 0.064, 0.06, 0.04], [L.roots || h, hl, hd, h][i], 18);
+      continue;
+    }
     f.strand([[-6 + 7 * s, 50 + i * 9, 0.395], [28 * s, 44 + i * 7, 0.44], [58 * s, 20 + i * 8, 0.445], [74 * s + 4 * i * s, -4, 0.44], [72 * s + 6 * i * s, L.style === 'bob' ? -22 : -30, 0.46]], [0.028, 0.06, 0.064, 0.06, 0.04], [h, hl, hd, h][i], 18);
   }
   const len = L.len || (L.style === 'bob' ? -0.42 : L.style === 'long' ? -0.85 : -0.2);
@@ -78,8 +83,10 @@ function hairdo(f, L) {
     // waves: each lock zigzags in and out as it falls, and sits a little fuller
     const pts = L.waves
       ? [0.1, -0.12, -0.32, -0.52, -0.72, len].map((y, j) => { const r = 0.4 + (j ? 0.06 : 0) + (j % 2 ? 0.05 : -0.01) + j * 0.008; return V(sn * r + (j % 2 ? 0.03 : -0.03) * c, y, c * r); })
-      : [V(sn * 0.36, 0.1, c * 0.36), V(sn * 0.43, -0.12, c * 0.43), V(sn * 0.38, len, c * 0.4)];
-    f.H(lock(pts, L.waves ? [0.08, 0.1, 0.1, 0.09, 0.07, 0.03] : [0.08, 0.1, 0.03], 16, 8), cols[i % cols.length]);
+      : L.flick
+        ? [V(sn * 0.36, 0.1, c * 0.36), V(sn * 0.43, -0.12, c * 0.43), V(sn * 0.42, len + 0.08, c * 0.42), V(sn * 0.5, len - 0.02, c * 0.5)]
+        : [V(sn * 0.36, 0.1, c * 0.36), V(sn * 0.43, -0.12, c * 0.43), V(sn * 0.38, len, c * 0.4)];
+    f.H(lock(pts, L.waves ? [0.08, 0.1, 0.1, 0.09, 0.07, 0.03] : L.flick ? [0.08, 0.1, 0.07, 0.03] : [0.08, 0.1, 0.03], 16, 8), cols[i % cols.length]);
   }
 }
 
@@ -93,7 +100,7 @@ export function makePerson(id) {
   f.part(f.body, lathe([[0.29, 0.55], [0.285, 0.64]], 36), dark(who.colour, 0.15), 0, 0, 0, null, [1, 1, f.deep]);
   f.part(f.body, lathe([[0.15, 1.19], [0.12, 1.26], [0.1, 1.29]], 30), dark(who.colour, 0.15), 0, 0, 0, null, [1, 1, f.deep]);
   f.sleeves(who.colour, { cuff: dark(who.colour, 0.15) });
-  f.face({ iris: L.iris, brow: dark(L.hair, 0.2), browW: L.woman ? 0.015 : 0.022, lashes: L.woman, mouth: 'grin', mouthW: 0.11, lips: L.woman ? '#d0606f' : undefined });
+  f.face({ iris: L.iris, brow: dark(L.hair, 0.2), browW: L.woman ? 0.015 : 0.022, lashes: L.woman, mouth: 'grin', mouthW: 0.11, lips: L.woman ? L.lips || '#d0606f' : undefined });
   hairdo(f, L);
   if (L.stubble) f.beard(L.stubble, { thick: 0.004, drop: 0, cheek: -0.08 });
   if (L.specs) f.glasses(L.specs, { r: 0.095, t: 0.016, square: 1 });
