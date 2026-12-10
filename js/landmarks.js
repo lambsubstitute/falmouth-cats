@@ -164,15 +164,17 @@ export function buildLandmarks(scene, W) {
   }
 
   // ---------- striped beach huts on Events Square ----------
-  LM.huts.forEach((o, i) => {
-    const y = gy(o.x, o.z) - 0.1, c = ['#e8436f', '#ffd23f', '#3fa7e0', '#16a37f', '#7a5ec9'][i % 5];
+  const HUT_C = ['#e8436f', '#ffd23f', '#3fa7e0', '#16a37f', '#7a5ec9'];
+  const hut = (o, c) => {
+    const y = gy(o.x, o.z) - 0.1;
     M.push(o.x, y, o.z, o.rot);
     M.box(o.w, 2.1, o.d, WHITE);
     for (let k = 0; k < 4; k++) { M.box(0.2, 2.1, o.d + 0.04, c, -o.w / 2 + 0.2 + k * 0.4, 0, 0); M.box(o.w + 0.04, 2.1, 0.2, c, 0, 0, -o.d / 2 + 0.2 + k * 0.4); }
     M.gable(o.d + 0.3, 0.7, o.w + 0.3, c, 0, 2.1, 0, Math.PI / 2);
     M.box(0.9, 1.7, 0.08, '#f4efe4', 0, 0.1, o.d / 2 + 0.03);
     M.pop();
-  });
+  };
+  LM.huts.forEach((o, i) => hut(o, HUT_C[i % 5]));
 
   // ---------- Killigrew Monument: a tall, slender granite pyramid among copper beeches ----------
   {
@@ -415,8 +417,9 @@ export function buildLandmarks(scene, W) {
     const o = LM.cafe, y = gy(o.x, o.z) - 0.2;
     M.push(o.x, y, o.z, o.rot);
     M.box(o.w + 3, 0.4, o.d + 3.5, '#b0875c', 0, 0, 1.2);         // deck
-    M.box(o.w, 3.2, o.d, '#d6c3a0', 0, 0.4, -0.5);
-    M.box(o.w - 0.6, 2.2, 0.15, '#a9d6ee', 0, 0.9, o.d / 2 - 0.45);
+    M.box(o.w, 3.2, o.d, WHITE, 0, 0.4, -0.5);
+    M.box(o.w - 0.6, 2.5, 0.15, '#a9d6ee', 0, 0.6, o.d / 2 - 0.45);
+    for (let i = 0; i < 5; i++) M.box(0.1, 2.5, 0.2, '#59646e', -o.w / 2 + 0.3 + i * ((o.w - 0.6) / 4), 0.6, o.d / 2 - 0.45);
     M.box(o.w + 1.4, 0.35, o.d + 1.6, '#4a4f5c', 0, 3.6, 0);
     for (const [x, z, c] of [[-3.5, 3.2, '#e8436f'], [-0.5, 3.6, '#3fa7e0'], [2.6, 3.2, '#ffd23f']]) { M.cyl(0.05, 0.05, 2.2, '#ffffff', x, 0.4, z, 6); M.cone(1.2, 0.6, c, x, 2.2, z, 10); M.cyl(0.4, 0.4, 0.7, '#8a6a4a', x, 0.4, z, 8); }
     // surfboards in a rack
@@ -442,6 +445,57 @@ export function buildLandmarks(scene, W) {
       const m = sw.mesh(); m.rotation.order = 'YXZ';
       add(m);
       bobbers.push({ m, swan: i, a: i * 1.6, y: -0.45 });
+    }
+  }
+
+  // ---------- the seafront: granite wall, lamp posts, shelters, beach huts, flower beds ----------
+  {
+    const F = W.front;
+    for (const w of F.walls) {
+      const yy = gy(w.x, w.z) - 0.4;
+      M.box(0.6, 1.2, w.len, (Math.round(w.x * 3 + w.z * 7) % 3) ? '#a8a091' : '#b5ad9e', w.x, yy, w.z, w.rot);
+      M.box(0.75, 0.16, w.len, '#c9c2b4', w.x, yy + 1.2, w.z, w.rot);
+    }
+    for (const l of F.lamps) {
+      const yy = gy(l.x, l.z);
+      M.cyl(0.08, 0.13, 3.6, '#22252b', l.x, yy, l.z, 6);
+      M.add(sq(0.22, 0.14, 0.5), '#fff1b8', l.x, yy + 3.6, l.z);
+      M.add(sq(0, 0.28, 0.3), '#22252b', l.x, yy + 4.1, l.z);
+    }
+    for (const o of F.shelters) {
+      const yy = gy(o.x, o.z) - 0.1;
+      M.push(o.x, yy, o.z, o.rot);
+      M.box(3.2, 0.2, 2.4, '#bdb5a8');
+      M.box(3.2, 2.3, 0.15, '#7a5a3e', 0, 0.2, -1.1);                     // back wall, open to the sea
+      for (const sx of [-1, 1]) M.box(0.15, 2.3, 2.2, '#7a5a3e', sx * 1.5, 0.2, 0);
+      for (const sx of [-1.45, 1.45]) M.box(0.14, 2.3, 0.14, '#6a4c33', sx, 0.2, 1.1);
+      M.box(2.8, 0.12, 0.5, '#9a7552', 0, 0.65, -0.75);                     // bench
+      M.add(HIP, '#4a4f5c', 0, 2.5, 0, null, [7.6, 1.4, 6.2]);
+      M.pop();
+    }
+    F.huts.forEach((o) => hut(o, HUT_C[o.c]));
+    // round flower beds on the lawns of Queen Mary Gardens
+    const park = W.MAP.parks.find((p) => p.name === 'Queen Mary Garden');
+    if (park) {
+      const R = rng(9), beds = [];
+      const xs = park.poly.map((p) => p[0]), zs = park.poly.map((p) => p[1]);
+      for (let tries = 0; tries < 400 && beds.length < 5; tries++) {
+        const x = Math.min(...xs) + R() * (Math.max(...xs) - Math.min(...xs)), z = Math.min(...zs) + R() * (Math.max(...zs) - Math.min(...zs));
+        let ok = !beds.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < 8);
+        for (let a = 0; a < 10 && ok; a++) for (const rr of [0, 1.4, 2.8]) { const k = g.idx(x + Math.cos(a * 0.63) * rr, z + Math.sin(a * 0.63) * rr); if (k < 0 || g.blocked[k] || g.type[k] !== T.PARK) ok = false; }
+        if (ok) beds.push([x, z]);
+      }
+      for (const [x, z] of beds) {
+        const yy = gy(x, z);
+        M.cyl(2.5, 2.55, 0.3, '#a0634a', x, yy - 0.05, z, 20);
+        M.cyl(2.3, 2.3, 0.32, '#5a3e2c', x, yy - 0.05, z, 20);
+        for (let i = 0; i < 70; i++) {
+          const a = R() * 6.283, rr = Math.sqrt(R()) * 2.15, ring = rr < 0.9 ? '#ffffff' : rr < 1.6 ? '#ff6fa8' : '#e0303e';
+          M.sph(0.2, ring, x + Math.cos(a) * rr, yy + 0.35, z + Math.sin(a) * rr, 1, 0.7, 1, 6, 4);
+        }
+        M.cyl(0.1, 0.16, 1.8, '#8a6a4a', x, yy + 0.2, z, 6);
+        for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; M.rod([x, yy + 2, z], [x + Math.cos(a) * 0.9, yy + 2.5 + (i % 2) * 0.4, z + Math.sin(a) * 0.9], 0.06, '#5c9d3f'); }
+      }
     }
   }
 
@@ -475,20 +529,31 @@ export function buildLandmarks(scene, W) {
       else for (let n = 0; n < 6; n++) M.box(6, 2.5, 2.4, ['#c0392b', '#2f7fd6', '#16a37f', '#f0a21c', '#7a5ec9'][(i + n) % 5], x + (n % 3) * 0.2, y + Math.floor(n / 3) * 2.5, z + (n % 3) * 2.6 - 2.6);
     }
     // cranes along the waterside
-    const crane = (x, z, a) => {
+    // lattice luffing cranes, grey and red as in the photos
+    const crane = (x, z, a, c) => {
       const y = gy(x, z);
       M.push(x, y, z, a);
-      for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) M.box(0.5, 18, 0.5, '#f2c230', px, 0, pz);
-      for (let h = 3; h < 18; h += 4) { M.box(4.5, 0.35, 0.35, '#f2c230', 0, h, -2); M.box(4.5, 0.35, 0.35, '#f2c230', 0, h, 2); }
-      M.box(5, 3, 5, '#2f4f6f', 0, 18, 0);
-      M.box(1.2, 1.2, 26, '#f2c230', 0, 20.5, 6);
-      M.rod([0, 21.7, 18], [0, 10, 18], 0.06, '#333');
+      for (const [px, pz] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) M.box(0.45, 9, 0.45, c, px, 0, pz);
+      for (const hh of [3, 6, 9]) { M.box(4.9, 0.3, 0.3, c, 0, hh, -2.2); M.box(4.9, 0.3, 0.3, c, 0, hh, 2.2); M.box(0.3, 0.3, 4.9, c, -2.2, hh, 0); M.box(0.3, 0.3, 4.9, c, 2.2, hh, 0); }
+      M.box(3.4, 1, 3.4, '#5d6670', 0, 9.2, 0);
+      M.box(2.6, 2.6, 3, '#e9e4da', 0, 10.2, -1.6);                      // cab
+      M.box(1.2, 4, 1.2, c, 0, 10.2, 1);                                 // A-frame post
+      // the jib: two lattice chords rising at a slope, with zigzag braces
+      const L = 26, ang = 0.85, top = [0, 11 + Math.sin(ang) * L, 1 + Math.cos(ang) * L];
+      for (const sx of [-0.6, 0.6]) M.rod([sx, 11, 1], [sx * 0.3, top[1], top[2]], 0.16, c);
+      for (let i = 0; i < 12; i++) {
+        const t0 = i / 12, t1 = (i + 1) / 12, sx = i % 2 ? 0.6 : -0.6;
+        M.rod([sx * (1 - 0.7 * t0), 11 + Math.sin(ang) * L * t0, 1 + Math.cos(ang) * L * t0], [-sx * (1 - 0.7 * t1), 11 + Math.sin(ang) * L * t1, 1 + Math.cos(ang) * L * t1], 0.07, c);
+      }
+      M.rod([0, 14.2, 1], top, 0.04, '#333');
+      M.rod(top, [0, top[1] - 12, top[2]], 0.04, '#333');
+      M.box(0.8, 0.8, 0.8, '#d6a21e', 0, top[1] - 12.8, top[2]);          // hook block
       M.pop();
     };
     const waterside = landSpots.filter(([x, z]) => g.dSea[g.idx(x, z)] < 16);
     for (let i = 0; i < waterside.length && i < 40; i += 6) {
       const [x, z] = waterside[i];
-      crane(x, z, R() * 6.28);
+      crane(x, z, R() * 6.28, i % 12 ? '#a7aeb5' : '#c0392b');
     }
     // ships at the quays
     for (let i = 0; i < seaSpots.length && i < 60; i += 9) {
@@ -532,6 +597,11 @@ export function buildLandmarks(scene, W) {
       const m = b.mesh(); m.position.set(x, WATER_Y, z); m.rotation.y = R() * 6.28; add(m);
       bobbers.push({ m, a: R() * 6, y: WATER_Y, k: 1 });
     });
+    // mooring buoys, orange and white, dotted among the boats
+    for (const [x, z] of boats) for (let k = 0; k < 2; k++) {
+      const bx = x + (R() - 0.5) * 10, bz = z + (R() - 0.5) * 10, kk = g.idx(bx, bz);
+      if (kk >= 0 && g.type[kk] === T.SEA && g.dLand[kk] > 3) M.sph(0.4, k ? '#ff7a2e' : '#f4f1e8', bx, WATER_Y + 0.05, bz, 1, 0.8, 1, 8, 6);
+    }
     // the St Mawes ferry at the end of the pier
     const f = new Merger();
     f.box(4, 1.6, 12, '#ffffff', 0, -0.8, 0); f.box(4.1, 0.4, 12, '#1f5d8a', 0, -0.2, 0); f.cone(2, 3, '#ffffff', 0, -0.8, 6, 4);

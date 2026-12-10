@@ -11,6 +11,9 @@ export const ROOFS = ['#4f5866', '#58606c', '#6b5f58', '#4a4f5c'];
 // and lilac, some grey granite and the odd red brick, over dark painted shopfronts.
 export const GEORGIAN = ['#cfe0ea', '#f3e6c4', '#f7f5ef', '#f4e7a1', '#ddd3e8', '#bdb7ac', '#e9eef2', '#f0dccb', '#cfe0ea', '#f7f5ef', '#a8604a'];
 export const FASCIA = ['#1f4d3a', '#1f5f66', '#22324f', '#5c2333', '#1e1e24', '#2f5d8a', '#6b3f86', '#2e6b5b'];
+// The seafront hotels and villas along Cliff Road and Castle Drive: white and cream.
+export const SEAFRONT = new Set(['Cliff Road', 'Castle Drive', 'Queen Mary Road', 'Gyllyngvase Road']);
+const SEAWHITE = ['#ffffff', '#f7f5ef', '#f3ead2', '#eef2f4', '#f6efe0'];
 export const SHOP_NAMES = ['Pasties', 'Books', 'Gifts', 'Café', 'Fudge', 'Surf Shop', 'Gallery', 'Deli', 'Toys', 'Bakery', 'Fish & Chips', 'Ice Cream', 'Florist', 'Sweets', 'Chandlery', 'Bike Hire'];
 
 export function placeHouses(MAP, g, reserved, seed = 7) {
@@ -30,10 +33,11 @@ export function placeHouses(MAP, g, reserved, seed = 7) {
     const poly = rectPoly(cx, cz, w + 0.6, d + 0.6, rot);
     if (!fits(poly)) return false;
     g.block({ poly: rectPoly(cx, cz, w, d, rot) });
-    const floors = shop ? 3 - (rand() < 0.25) : 2 + (rand() < 0.3);
+    const sea = SEAFRONT.has(street);
+    const floors = shop ? 3 - (rand() < 0.25) : sea ? 3 + (rand() < 0.4) : 2 + (rand() < 0.3);
     houses.push({
       x: cx, z: cz, w, d, rot, floors, h: floors * 2.9 + 0.4,
-      color: (SHOP_STREETS.has(street) ? GEORGIAN : PAINT)[Math.floor(rand() * (SHOP_STREETS.has(street) ? GEORGIAN : PAINT).length)], roof: ROOFS[Math.floor(rand() * ROOFS.length)],
+      color: ((p) => p[Math.floor(rand() * p.length)])(SHOP_STREETS.has(street) ? GEORGIAN : sea ? SEAWHITE : PAINT), roof: ROOFS[Math.floor(rand() * ROOFS.length)],
       trim: rand() < 0.3 ? '#2f4f6f' : '#ffffff', door: SHOPFRONT[Math.floor(rand() * SHOPFRONT.length)],
       shop: shop ? FASCIA[Math.floor(rand() * FASCIA.length)] : null, sign: Math.floor(rand() * SHOP_NAMES.length), awning: rand() < 0.3,
       street, chimney: rand() < 0.6 || shop, seed: rand(),
@@ -48,7 +52,8 @@ export function placeHouses(MAP, g, reserved, seed = 7) {
       if (row === 1 && (shop || rand() < 0.3)) continue;
       let p = 2;
       while (p < L - 4) {
-        const w = shop ? 6 + rand() * 2.5 : 6.5 + rand() * 3.5, d = 7 + rand() * 3;
+        const sea = SEAFRONT.has(r.name);
+        const w = shop ? 6 + rand() * 2.5 : sea ? 9 + rand() * 4 : 6.5 + rand() * 3.5, d = sea ? 9 + rand() * 2 : 7 + rand() * 3;
         if (p + w > L - 2) break;
         // the street's direction under the middle of the house
         const m = along(pts, p + w / 2), ml = Math.hypot(m.dx, m.dz) || 1;
@@ -80,7 +85,8 @@ export function placeTrees(MAP, g, reserved, seed = 11) {
     for (let x = Math.min(...xs); x < Math.max(...xs); x += 6) for (let z = Math.min(...zs); z < Math.max(...zs); z += 6) {
       const px = x + rand() * 4, pz = z + rand() * 4;
       if (!free(px, pz) || nearReserved(px, pz) || !clearOf(px, pz, 2, (t) => t === T.PARK) || rand() < 0.35) continue;
-      plant(px, pz, palmy.has(p.name) && rand() < 0.6 ? 'palm' : rand() < 0.3 ? 'pine' : 'round', 0.8 + rand() * 0.6);
+      const r0 = rand();
+      plant(px, pz, palmy.has(p.name) ? (r0 < 0.45 ? 'palm' : r0 < 0.75 ? 'monterey' : 'round') : r0 < 0.3 ? 'pine' : 'round', 0.8 + rand() * 0.6);
     }
   }
   // seafront palms
@@ -102,4 +108,63 @@ export function placeTrees(MAP, g, reserved, seed = 11) {
     plant(px, pz, rand() < 0.25 ? 'pine' : rand() < 0.2 ? 'palm' : 'round', 0.7 + rand() * 0.7);
   }
   return trees;
+}
+
+const segDist = (x, z, pts) => {
+  let m = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+    m = Math.min(m, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  return m;
+};
+
+// The seafront, from photos: a low granite wall on the sea side of Cliff Road and
+// Castle Drive, old lamp posts, wooden shelters, and beach huts under the cliff at
+// Castle Beach. Gaps are left wherever a road or footpath goes through.
+export function seafront(MAP, g, paths, seed = 19) {
+  const rand = rng(seed);
+  const walls = [], lamps = [], shelters = [], huts = [];
+  const lines = [...paths.map((p) => ({ pts: p.pts, r: 3.5 })), ...MAP.roads.map((r) => ({ name: r.name, pts: r.n.map((i) => MAP.nodes[i]), r: r.w / 2 + 2 }))];
+  const near = (x, z, own) => lines.some((l) => l.name !== own && segDist(x, z, l.pts) < l.r);
+  const roomy = (x, z, r, ok) => { for (let a = 0; a < 10; a++) for (const rr of [0, r * 0.5, r]) { const k = g.idx(x + Math.cos(a * 0.63) * rr, z + Math.sin(a * 0.63) * rr); if (k < 0 || g.blocked[k] || !ok(g.type[k])) return false; } return true; };
+  const green = (t) => t === T.LAND || t === T.PARK;
+  for (const r of MAP.roads) {
+    if (r.name !== 'Cliff Road' && r.name !== 'Castle Drive') continue;
+    const pts = r.n.map((i) => MAP.nodes[i]), L = pathLength(pts);
+    for (let s = 1; s < L - 1; s += 2) {
+      const a = along(pts, s), al = Math.hypot(a.dx, a.dz) || 1, nx = -a.dz / al, nz = a.dx / al;
+      const kA = g.idx(a.x + nx * 10, a.z + nz * 10), kB = g.idx(a.x - nx * 10, a.z - nz * 10);
+      const side = (kA < 0 ? Infinity : g.dSea[kA]) < (kB < 0 ? Infinity : g.dSea[kB]) ? 1 : -1;
+      const off = r.w / 2 + 0.9, x = a.x + nx * off * side, z = a.z + nz * off * side, k = g.idx(x, z);
+      if (k < 0 || g.dSea[k] > 16) continue;
+      const rot = Math.atan2(a.dx, a.dz);
+      if (green(g.type[k]) && !g.blocked[k] && !near(x, z, r.name)) walls.push({ x, z, rot, len: 2.05 });
+      const step = Math.round(s);
+      if (step % 22 === 1) { const lx = a.x - nx * (r.w / 2 + 0.7) * side, lz = a.z - nz * (r.w / 2 + 0.7) * side; lamps.push({ x: lx, z: lz }); }
+      if (step % 64 === 33) {
+        const sx = a.x + nx * (off + 3) * side, sz = a.z + nz * (off + 3) * side;
+        if (roomy(sx, sz, 2.2, green) && !near(sx, sz, r.name)) shelters.push({ x: sx, z: sz, rot: rot + (side > 0 ? Math.PI / 2 : -Math.PI / 2) });
+      }
+    }
+  }
+  // beach huts along the back of Castle Beach, facing the sea
+  const beach = MAP.beaches.find((b) => b.name === 'Castle Beach');
+  if (beach) {
+    const xs = beach.poly.map((p) => p[0]), zs = beach.poly.map((p) => p[1]);
+    for (let x = Math.min(...xs); x < Math.max(...xs) && huts.length < 9; x += 0.5) for (let z = Math.min(...zs); z < Math.max(...zs); z += 0.5) {
+      const k = g.idx(x, z);
+      if (k < 0 || g.type[k] !== T.BEACH || g.dSea[k] < 3) continue;
+      if (![[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].some(([dx, dz]) => green(g.typeAt(x + dx, z + dz)))) continue;
+      if (huts.some((h) => Math.hypot(h.x - x, h.z - z) < 2.4) || near(x, z) || !roomy(x, z, 0.9, (t) => t === T.BEACH || green(t))) continue;
+      const gx = g.dSea[g.idx(x + 1, z)] - g.dSea[g.idx(x - 1, z)], gz = g.dSea[g.idx(x, z + 1)] - g.dSea[g.idx(x, z - 1)];
+      huts.push({ x, z, w: 1.6, d: 1.6, rot: Math.atan2(-gx, -gz), c: Math.floor(rand() * 5) });
+      break;
+    }
+  }
+  for (const w of walls) g.block({ rect: [w.x, w.z, 0.6, w.len, w.rot] });
+  for (const s of shelters) g.block({ circle: [s.x, s.z, 1.9] });
+  for (const h of huts) g.block({ rect: [h.x, h.z, h.w, h.d, h.rot] });
+  return { walls, lamps, shelters, huts };
 }

@@ -3,7 +3,7 @@
 import { MAP } from './mapdata.js';
 import { buildTerrain } from './terrain.js';
 import { makeNav } from './nav.js';
-import { placeHouses, placeTrees } from './town.js';
+import { placeHouses, placeTrees, seafront } from './town.js';
 import { PATHS, POND, DOCKS, RESERVED } from './sights.js';
 import { solids } from './solids.js';
 
@@ -12,8 +12,9 @@ export function setupWorld() {
     paths: PATHS.filter((p) => !p.pier), piers: PATHS.filter((p) => p.pier), pond: POND, blockPolys: [DOCKS],
   });
   for (const s of solids()) terrain.block(s);
+  const front = seafront(MAP, terrain, PATHS);
   const houses = placeHouses(MAP, terrain, RESERVED);
   const trees = placeTrees(MAP, terrain, RESERVED);
   const nav = makeNav(MAP, PATHS);
-  return { MAP, terrain, houses, trees, nav };
+  return { MAP, terrain, houses, trees, nav, front };
 }

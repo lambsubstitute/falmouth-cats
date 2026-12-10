@@ -342,6 +342,14 @@ function shopSigns(list) {
 function treeMeshes(g, trees) {
   const kinds = {
     round(M) { M.cyl(0.18, 0.26, 2.4, '#7a5536', 0, 0, 0, 7); M.sph(1.6, '#4f9e48', 0, 3.3, 0, 1, 0.9, 1, 9, 7); M.sph(1.1, '#5cae52', 0.7, 3.9, 0.3, 1, 0.9, 1, 8, 6); M.sph(1.0, '#478f41', -0.6, 3.7, -0.4, 1, 0.9, 1, 8, 6); },
+    monterey(M) {
+      // a Monterey pine: tall bare trunk, flat dark layered crown
+      M.cyl(0.24, 0.36, 5.6, '#6b4a35', 0, 0, 0, 7);
+      M.rod([0, 4.2, 0], [1.2, 5.6, 0.4], 0.14, '#6b4a35');
+      M.sph(2.4, '#2f5a3a', 0, 6.3, 0, 1, 0.42, 1, 10, 6);
+      M.sph(1.8, '#386845', 1.4, 5.7, 0.5, 1, 0.45, 1, 9, 6);
+      M.sph(1.7, '#2a5035', -1.2, 6.8, -0.5, 1, 0.42, 1, 9, 6);
+    },
     pine(M) { M.cyl(0.16, 0.22, 1.6, '#6e4b30', 0, 0, 0, 6); M.cone(1.7, 2.6, '#2f7d4a', 0, 1.2, 0, 8); M.cone(1.35, 2.2, '#358a52', 0, 2.5, 0, 8); M.cone(0.95, 1.9, '#3c9658', 0, 3.6, 0, 8); },
     palm(M) {
       // a Cornish cabbage palm: thin trunk, a spiky green tuft
@@ -375,12 +383,27 @@ function farShores() {
   const hills = (pts, c, y = -1) => {
     for (const [x, z, r, h] of pts) M.sph(r, c, x, y, z, 1, h / r, 1, 14, 8);
   };
-  // Flushing and Trefusis, across the harbour to the north
-  hills([[-420, -420, 120, 28], [-260, -380, 110, 22], [-110, -390, 100, 18], [40, -420, 120, 26], [190, -470, 140, 30], [-560, -330, 120, 34]], '#7fba63');
-  const R = rng(9);
-  for (let i = 0; i < 70; i++) {
-    const x = -470 + R() * 560, z = -300 - R() * 30 - Math.abs(x + 100) * 0.04;
-    M.box(5 + R() * 3, 5 + R() * 3, 5, ['#fbf6ea', '#f6e7c1', '#cfe5ec', '#f4d3d3', '#ffffff'][i % 5], x, 0, z - R() * 30);
+  // Flushing and Trefusis, across the harbour to the north: from photos, rows of
+  // colourful terraces stepping up a green hill above a stone quay
+  const north = [[-420, -420, 120, 28], [-260, -380, 110, 22], [-110, -390, 100, 18], [40, -420, 120, 26], [190, -470, 140, 30], [-560, -330, 120, 34]];
+  hills(north, '#7fba63');
+  const hillY = (x, z) => Math.max(-1, ...north.map(([hx, hz, r, h]) => { const d2 = ((x - hx) ** 2 + (z - hz) ** 2) / (r * r); return d2 < 1 ? -1 + h * Math.sqrt(1 - d2) : -1; }));
+  const R = rng(9), FLUSH = ['#ffffff', '#cfe0ea', '#f4d3d3', '#f6e7a8', '#d7ecd9', '#9fb7cf', '#f7f5ef', '#e8d6f0', '#f3c9a7'];
+  M.box(420, 2.2, 3, '#a39b8c', -150, -1.6, -292);                     // the quay wall along the water
+  for (let row = 0; row < 6; row++) {
+    const z0 = -300 - row * 13;
+    let x = -360 + R() * 6;
+    while (x < 70) {
+      const n = 3 + Math.floor(R() * 6);                                  // a terrace of n houses
+      for (let i = 0; i < n && x < 70; i++) {
+        const w = 3.6 + R() * 1.2, h = 5.5 + R() * 2, z = z0 - R() * 2, y = hillY(x, z) - 0.5;
+        M.box(w, h, 6, FLUSH[Math.floor(R() * FLUSH.length)], x, y, z);
+        M.gable(w + 0.1, 1.8, 6.6, R() < 0.8 ? '#4f5866' : '#6b5f58', x, y + h, z);
+        for (const fy of [1.3, h - 2]) for (const fx of [-0.8, 0.8]) M.box(0.7, 1, 0.1, '#3c5f86', x + fx * (w / 3.6), y + fy, z + 3.02);
+        x += w;
+      }
+      x += 4 + R() * 10;
+    }
   }
   // the Roseland across the bay, with St Anthony lighthouse on its point
   hills([[620, -200, 160, 40], [700, 40, 170, 46], [720, 260, 140, 34], [560, -380, 160, 38], [880, 120, 200, 60]], '#86c06a');
