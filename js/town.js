@@ -125,7 +125,7 @@ const segDist = (x, z, pts) => {
 // Castle Beach. Gaps are left wherever a road or footpath goes through.
 export function seafront(MAP, g, paths, seed = 19) {
   const rand = rng(seed);
-  const walls = [], lamps = [], shelters = [], huts = [];
+  const walls = [], lamps = [], shelters = [], huts = [], benches = [], scopes = [];
   const lines = [...paths.map((p) => ({ pts: p.pts, r: 3.5 })), ...MAP.roads.map((r) => ({ name: r.name, pts: r.n.map((i) => MAP.nodes[i]), r: r.w / 2 + 2 }))];
   const near = (x, z, own) => lines.some((l) => l.name !== own && segDist(x, z, l.pts) < l.r);
   const roomy = (x, z, r, ok) => { for (let a = 0; a < 10; a++) for (const rr of [0, r * 0.5, r]) { const k = g.idx(x + Math.cos(a * 0.63) * rr, z + Math.sin(a * 0.63) * rr); if (k < 0 || g.blocked[k] || !ok(g.type[k])) return false; } return true; };
@@ -143,6 +143,12 @@ export function seafront(MAP, g, paths, seed = 19) {
       if (green(g.type[k]) && !g.blocked[k] && !near(x, z, r.name)) walls.push({ x, z, rot, len: 2.05 });
       const step = Math.round(s);
       if (step % 22 === 1) { const lx = a.x - nx * (r.w / 2 + 0.7) * side, lz = a.z - nz * (r.w / 2 + 0.7) * side; lamps.push({ x: lx, z: lz }); }
+      // benches and a coin telescope on the sea side of the wall, looking out to sea
+      if (step % 26 === 13 || step % 90 === 59) {
+        const bx = a.x + nx * (off + 1.5) * side, bz = a.z + nz * (off + 1.5) * side;
+        if (roomy(bx, bz, 1.1, green) && !near(bx, bz, r.name) && ![...benches, ...scopes].some((o) => Math.hypot(o.x - bx, o.z - bz) < 6))
+          (step % 90 === 59 ? scopes : benches).push({ x: bx, z: bz, rot: Math.atan2(nx * side, nz * side) });
+      }
       if (step % 64 === 33) {
         const sx = a.x + nx * (off + 3) * side, sz = a.z + nz * (off + 3) * side;
         if (roomy(sx, sz, 2.2, green) && !near(sx, sz, r.name)) shelters.push({ x: sx, z: sz, rot: rot + (side > 0 ? Math.PI / 2 : -Math.PI / 2) });
@@ -166,5 +172,7 @@ export function seafront(MAP, g, paths, seed = 19) {
   for (const w of walls) g.block({ rect: [w.x, w.z, 0.6, w.len, w.rot], low: true });
   for (const s of shelters) g.block({ circle: [s.x, s.z, 1.9], h: 4 });
   for (const h of huts) g.block({ rect: [h.x, h.z, h.w, h.d, h.rot], h: 3 });
-  return { walls, lamps, shelters, huts };
+  for (const b of benches) g.block({ rect: [b.x, b.z, 1.8, 0.7, b.rot], low: true });
+  for (const o of scopes) g.block({ circle: [o.x, o.z, 0.4], h: 1.5 });
+  return { walls, lamps, shelters, huts, benches, scopes };
 }

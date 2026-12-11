@@ -534,6 +534,38 @@ export function buildLandmarks(scene, W) {
       M.box(0.6, 1.2, w.len, (Math.round(w.x * 3 + w.z * 7) % 3) ? '#a8a091' : '#b5ad9e', w.x, yy, w.z, w.rot);
       M.box(0.75, 0.16, w.len, '#c9c2b4', w.x, yy + 1.2, w.z, w.rot);
     }
+    // railings along the top of the wall, with a darker plinth and joints in the granite
+    for (const w of F.walls) {
+      const yy = gy(w.x, w.z) - 0.4, c = Math.cos(w.rot), sn = Math.sin(w.rot);
+      M.box(0.66, 0.3, w.len, '#8d8678', w.x, yy + 0.25, w.z, w.rot);
+      M.box(0.62, 1.0, 0.05, '#8d8678', w.x + sn * w.len / 2, yy + 0.2, w.z + c * w.len / 2, w.rot);
+      M.box(0.06, 0.75, 0.06, '#e8eef2', w.x, yy + 1.36, w.z);
+      M.box(0.05, 0.05, w.len, '#e8eef2', w.x, yy + 2.05, w.z, w.rot);
+      M.box(0.04, 0.04, w.len, '#e8eef2', w.x, yy + 1.7, w.z, w.rot);
+    }
+    // Christmas bulbs strung between the seafront lamp posts
+    for (let i = 1; i < F.lamps.length; i++) {
+      const a = F.lamps[i - 1], b = F.lamps[i], d = Math.hypot(a.x - b.x, a.z - b.z);
+      if (d < 8 || d > 26) continue;
+      string([a.x, gy(a.x, a.z) + 3.9, a.z], [b.x, gy(b.x, b.z) + 3.9, b.z], Math.round(d / 1.6), 0.45);
+    }
+    // benches looking out to sea, and a coin telescope or two
+    for (const o of F.benches) {
+      M.push(o.x, gy(o.x, o.z), o.z, o.rot);
+      for (const sx of [-0.75, 0.75]) { M.box(0.08, 0.45, 0.5, '#2b2e33', sx, 0, 0); M.box(0.08, 0.5, 0.06, '#2b2e33', sx, 0.45, -0.24); }
+      for (let i = 0; i < 3; i++) M.box(1.8, 0.05, 0.14, '#9a7552', 0, 0.45, -0.17 + i * 0.17);
+      for (let i = 0; i < 2; i++) M.box(1.8, 0.12, 0.04, '#9a7552', 0, 0.62 + i * 0.2, -0.27);
+      M.box(0.5, 0.1, 0.03, '#d9c27a', 0, 0.76, -0.25);                     // memorial plaque
+      M.pop();
+    }
+    for (const o of F.scopes) {
+      M.push(o.x, gy(o.x, o.z), o.z, o.rot);
+      M.cyl(0.1, 0.16, 1.1, '#2f6f9a', 0, 0, 0, 8);
+      M.box(0.3, 0.3, 0.3, '#2f6f9a', 0, 1.1, 0);
+      M.add(U.cyl(10), '#2f6f9a', 0, 1.35, -0.25, [Math.PI / 2 - 0.15, 0, 0], [0.12, 0.7, 0.12]);
+      M.add(U.cyl(10), '#1a1d22', 0, 1.25, 0.45, [Math.PI / 2 - 0.15, 0, 0], [0.13, 0.05, 0.13]);
+      M.pop();
+    }
     for (const l of F.lamps) {
       const yy = gy(l.x, l.z);
       M.cyl(0.08, 0.13, 3.6, '#22252b', l.x, yy, l.z, 6);
@@ -574,6 +606,127 @@ export function buildLandmarks(scene, W) {
         M.cyl(0.1, 0.16, 1.8, '#8a6a4a', x, yy + 0.2, z, 6);
         for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; M.rod([x, yy + 2, z], [x + Math.cos(a) * 0.9, yy + 2.5 + (i % 2) * 0.4, z + Math.sin(a) * 0.9], 0.06, '#5c9d3f'); }
       }
+    }
+  }
+
+  // ---------- the beaches: surf, rock pools, tideline, sandcastles, windbreaks ----------
+  const foams = [];
+  {
+    const R = rng(88), foam = [new Merger(), new Merger()];
+    const dS = (x, z) => { const k = g.idx(x, z); return k < 0 ? 0 : g.dSea[k]; };
+    const isB = (x, z) => g.typeAt(x, z) === T.BEACH;
+    // direction up the beach, away from the sea
+    const upAt = (x, z) => { const gx = dS(x + 1, z) - dS(x - 1, z), gz = dS(x, z + 1) - dS(x, z - 1), l = Math.hypot(gx, gz) || 1; return [gx / l, gz / l]; };
+    for (const b of W.MAP.beaches) {
+      const xs = b.poly.map((p) => p[0]), zs = b.poly.map((p) => p[1]);
+      const cells = [];
+      for (let x = Math.min(...xs); x < Math.max(...xs); x += 1) for (let z = Math.min(...zs); z < Math.max(...zs); z += 1) if (isB(x, z)) cells.push([x, z, dS(x, z)]);
+      if (!cells.length) continue;
+      const pick = (lo, hi, n, gap, used = []) => {
+        const out = [];
+        for (let t = 0; t < n * 60 && out.length < n; t++) {
+          const c = cells[Math.floor(R() * cells.length)];
+          if (c[2] < lo || c[2] > hi || g.blocked[g.idx(c[0], c[1])]) continue;
+          if ([...out, ...used].some((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) < gap)) continue;
+          out.push(c);
+        }
+        return out;
+      };
+      // surf: two rows of foam along the water's edge that lap in turn
+      for (const [x0, z0, d] of cells) {
+        if (d < 1.1 || d > 2.1) continue;
+        const x = x0 + (R() - 0.5) * 0.6, z = z0 + (R() - 0.5) * 0.6, [ux, uz] = upAt(x, z), ry = Math.atan2(ux, uz);
+        for (const [i, o] of [[0, -1.6], [1, -0.5]]) foam[i].add(U.sph(10, 3), '#ffffff', x + ux * o, WATER_Y + 0.03 + i * 0.01, z + uz * o, [0, ry, 0], [1.3 + R() * 0.6, 0.02, 0.35 + R() * 0.2]);
+      }
+      // the tideline: wet seaweed and the odd bit of driftwood
+      for (const [x, z, d] of cells) {
+        if (d < 4.2 || d > 5.6 || R() < 0.6) continue;
+        const y = gy(x, z), [ux, uz] = upAt(x, z), ry = Math.atan2(ux, uz) + Math.PI / 2 + (R() - 0.5);
+        if (R() < 0.12) M.add(U.cyl(6), '#a08664', x, y + 0.06, z, [Math.PI / 2, ry, 0], [0.07, 1.2 + R(), 0.07]);
+        else for (let k = 0; k < 3; k++) M.add(U.sph(6, 3), R() < 0.5 ? '#3d5a2a' : '#5a4a2a', x + (R() - 0.5) * 0.8, y + 0.01, z + (R() - 0.5) * 0.8, [0, ry, 0], [0.35, 0.04, 0.1]);
+      }
+      // shells and pebbles
+      for (let i = 0; i < 90; i++) {
+        const c = cells[Math.floor(R() * cells.length)];
+        if (c[2] < 3) continue;
+        const x = c[0] + R() - 0.5, z = c[1] + R() - 0.5;
+        M.sph(0.06 + R() * 0.06, ['#ffffff', '#f6c9c0', '#9a958c', '#c9b8a0', '#6f7a80'][Math.floor(R() * 5)], x, gy(x, z) + 0.02, z, 1, 0.5, 1.2, 5, 3);
+      }
+      // rock pools where the beach meets the cliff or the land at its ends
+      const rockCells = cells.filter(([x, z, d]) => d < 9 && d > 2 && [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([dx, dz]) => { const t = g.typeAt(x + dx, z + dz); return t === T.LAND || t === T.PARK; }));
+      const pools = [];
+      for (let t = 0; t < 200 && pools.length < 3 && rockCells.length; t++) {
+        const c = rockCells[Math.floor(R() * rockCells.length)];
+        if (!pools.some((p) => Math.hypot(p[0] - c[0], p[1] - c[1]) < 14)) pools.push(c);
+      }
+      for (const [px, pz] of pools) {
+        const y = gy(px, pz);
+        M.cyl(1.1, 1.2, 0.08, '#5fb7d9', px, y + 0.02, pz, 14);
+        for (let k = 0; k < 9; k++) {
+          const a = k / 9 * 6.283 + R() * 0.4, rr = 1.3 + R() * 0.5, x = px + Math.cos(a) * rr, z = pz + Math.sin(a) * rr, s2 = 0.35 + R() * 0.45;
+          M.add(U.sph(7, 5), R() < 0.5 ? '#8f8a80' : '#7a756c', x, gy(x, z) + s2 * 0.2, z, [R(), R() * 3, 0], [s2 * 1.3, s2 * 0.8, s2]);
+          if (R() < 0.5) M.add(U.sph(6, 3), '#3d5a2a', x, gy(x, z) + s2 * 0.75, z, null, [s2 * 0.6, s2 * 0.15, s2 * 0.5]);
+        }
+        // a starfish and a crab
+        const sx = px + 0.3, sz = pz - 0.2;
+        for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283; M.rod([sx, y + 0.1, sz], [sx + Math.cos(a) * 0.22, y + 0.1, sz + Math.sin(a) * 0.22], 0.05, '#ff7a3c'); }
+        const cx = px - 1.9, cz = pz + 0.6, cy = gy(cx, cz);
+        M.sph(0.16, '#e0503c', cx, cy + 0.1, cz, 1.3, 0.5, 1, 8, 5);
+        for (const s3 of [-1, 1]) { M.sph(0.06, '#e0503c', cx + s3 * 0.25, cy + 0.12, cz + 0.15, 1, 0.7, 1, 6, 4); M.sph(0.03, '#1a1a1a', cx + s3 * 0.06, cy + 0.2, cz + 0.12, 1, 1, 1, 5, 3); }
+      }
+      // sandcastles with flags, and a bucket and spade
+      for (const [x, z] of pick(6, 14, 3, 8)) {
+        const y = gy(x, z) - 0.05;
+        M.cyl(0.55, 0.65, 0.45, '#e2c98a', x, y, z, 10);
+        for (let k = 0; k < 4; k++) { const a = k / 4 * 6.283 + 0.785; M.cyl(0.18, 0.22, 0.75, '#e2c98a', x + Math.cos(a) * 0.5, y, z + Math.sin(a) * 0.5, 8); }
+        M.cyl(0.22, 0.28, 0.85, '#e2c98a', x, y + 0.4, z, 8);
+        M.cyl(0.015, 0.015, 0.5, '#ffffff', x, y + 1.2, z, 4);
+        M.box(0.02, 0.16, 0.24, ['#e8436f', '#3fa7e0', '#ffd23f'][Math.floor(R() * 3)], x, y + 1.52, z + 0.12);
+        M.add(U.cyl(10, 1.3), '#e8436f', x + 1.0, y + 0.05, z + 0.3, null, [0.18, 0.3, 0.18]);
+        M.box(0.04, 0.04, 0.6, '#3fa7e0', x + 0.9, y + 0.12, z - 0.5, 0.6);
+        M.box(0.16, 0.02, 0.2, '#3fa7e0', x + 1.06, y + 0.1, z - 0.73, 0.6);
+      }
+      // striped windbreaks
+      for (const [x, z] of pick(7, 16, b.name === 'Castle Beach' ? 0 : 2, 12)) {
+        const y = gy(x, z), [ux, uz] = upAt(x, z), ry = Math.atan2(ux, uz);
+        M.push(x, y, z, ry);
+        for (let k = 0; k < 5; k++) {
+          const px = -2 + k, pz = -Math.abs(k - 2) * 0.35;
+          M.cyl(0.03, 0.03, 1.2, '#8a6a4a', px, 0, pz, 5);
+          if (k < 4) M.box(1, 0.9, 0.03, k % 2 ? '#ffffff' : ['#e8436f', '#3fa7e0'][b.name.length % 2], px + 0.5, 0.15, pz + (k < 2 ? -0.17 : 0.17), k < 2 ? -0.34 : 0.34);
+        }
+        M.box(1.5, 0.04, 0.8, '#3fa7e0', 0.2, 0.01, 0.9, 0.2);                      // towel
+        M.pop();
+      }
+      // footprints and cat paw prints running down to the sea
+      {
+        const st = pick(12, 30, 1, 0)[0];
+        if (st) {
+          let [x, z] = st;
+          for (let k = 0; k < 40; k++) {
+            const [ux, uz] = upAt(x, z), y = gy(x, z);
+            if (dS(x, z) < 2.5) break;
+            const sd = k % 2 ? 1 : -1, ry = Math.atan2(-ux, -uz);
+            M.add(U.sph(6, 3), '#d6bd85', x - uz * 0.15 * sd, y + 0.005, z + ux * 0.15 * sd, [0, ry, 0], [0.09, 0.01, 0.15]);
+            if (k % 2) for (const o of [0.4, 0.55]) M.add(U.sph(5, 3), '#d6bd85', x - uz * (0.7 + (o - 0.4)), y + 0.005, z + ux * (0.7 + (o - 0.4)), null, [0.05, 0.01, 0.05]);
+            x -= ux * 0.6; z -= uz * 0.6;
+          }
+        }
+      }
+      // a Christmas tree made of sand, decorated with shells, on the big beaches
+      if (b.name !== 'Castle Beach') {
+        const c = pick(9, 18, 1, 0)[0];
+        if (c) {
+          const [x, z] = c, y = gy(x, z) - 0.05;
+          for (let k = 0; k < 3; k++) M.cone(0.9 - k * 0.25, 0.7, '#e2c98a', x, y + k * 0.45, z, 10);
+          for (let k = 0; k < 10; k++) { const a = k * 2.4, h = R() * 1.2, r = 0.85 - h * 0.55; M.sph(0.06, ['#ffffff', '#f6c9c0', '#3fa7e0'][k % 3], x + Math.cos(a) * r, y + h + 0.1, z + Math.sin(a) * r, 1, 1, 1, 5, 3); }
+          M.sph(0.14, '#ffd23f', x, y + 1.95, z, 1, 1, 0.4, 6, 4);
+        }
+      }
+    }
+    for (const [i, f] of foam.entries()) {
+      const m = f.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false }), false);
+      m.receiveShadow = false; m.renderOrder = 2; add(m); foams.push({ m, i });
     }
   }
 
@@ -753,6 +906,7 @@ export function buildLandmarks(scene, W) {
         p.m.scale.setScalar(0.5 + k * 2.2);
         p.m.material.opacity = 0.85 * (1 - k) * Math.min(1, k * 6);
       }
+      for (const f of foams) f.m.material.opacity = 0.15 + 0.6 * Math.max(0, Math.sin(t * 0.8 + f.i * Math.PI));
       for (const b of bobbers) {
         if (b.swan !== undefined) {
           const a = t * 0.08 + b.swan * 1.57, x = POND.x + Math.cos(a) * POND.rx * 0.55, z = POND.z + Math.sin(a) * POND.rz * 0.5;
