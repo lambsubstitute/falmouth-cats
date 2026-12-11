@@ -2,6 +2,7 @@
 // Cat Rescue HQ, swap between the family, and fill the cat album.
 import * as THREE from 'three';
 import { mat } from './kit.js';
+import { WATER_Y } from './terrain.js';
 import { setupWorld } from './setup.js';
 import { buildWorld } from './world.js';
 import { makeRescue, freshStats, RULES } from './rescue.js';
@@ -58,9 +59,15 @@ function patchChunk(name, from, to) {
 }
 patchChunk('shadowmap_pars_fragment', 'return shadow;', `vec2 edge = abs(shadowCoord.xy - 0.5);
   return mix(shadow, 1.0, smoothstep(0.42, 0.495, max(edge.x, edge.y)));`);
+// Ground under the water skips shadows too: seen through the sea they shimmered as the
+// shadow area followed the player. The flat sea surface takes them instead.
+const VERT_GUARD = '#if ( defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 || NUM_POINT_LIGHT_SHADOWS > 0 ) ) || ( NUM_SPOT_LIGHT_COORDS > 0 )';
+THREE.ShaderChunk.shadowmap_pars_vertex = `${VERT_GUARD}\nvarying float vWorldY;\n#endif\n` + THREE.ShaderChunk.shadowmap_pars_vertex;
+patchChunk('shadowmap_vertex', 'vec4 shadowWorldPosition;', 'vec4 shadowWorldPosition;\n\tvWorldY = worldPosition.y;');
+THREE.ShaderChunk.shadowmap_pars_fragment = '#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\nvarying float vWorldY;\n#endif\n' + THREE.ShaderChunk.shadowmap_pars_fragment;
 patchChunk('lights_fragment_begin',
   'getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )',
-  'mix( 1.0, getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ), smoothstep( 0.0, 0.12, dot( geometryNormal, directLight.direction ) ) )');
+  'mix( 1.0, getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ), smoothstep( 0.0, 0.12, dot( geometryNormal, directLight.direction ) ) * step( ' + (WATER_Y - 0.15).toFixed(2) + ', vWorldY ) )');
 
 scene.add(new THREE.HemisphereLight('#eef8ff', '#d9c9a2', 1.7));
 const sun = new THREE.DirectionalLight('#fff1d6', 2.3);

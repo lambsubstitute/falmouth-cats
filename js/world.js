@@ -155,7 +155,7 @@ export function buildWorld(scene, W) {
     }
   }, 300, 300);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), texMat(waterTex, { color: '#4fb0e6', transparent: true, opacity: 0.8, depthWrite: false }));
-  sea.rotation.x = -Math.PI / 2; sea.position.y = WATER_Y; sea.renderOrder = 1;
+  sea.rotation.x = -Math.PI / 2; sea.position.y = WATER_Y; sea.renderOrder = 1; sea.receiveShadow = true;
   scene.add(sea);
   updaters.push((dt, t) => { waterTex.offset.set(t * 0.004, t * 0.0025); });
 
