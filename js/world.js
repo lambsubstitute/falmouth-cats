@@ -356,7 +356,27 @@ export function buildWorld(scene, W) {
     scene.add(shopSigns(signs));
   }
 
-  // ---------- trees ----------
+  // ---------- parked cars ----------
+  {
+    const ch = new Chunks(50);
+    const PAINT = ['#d64545', '#2f7fd6', '#f4f1e8', '#2b2e33', '#16a37f', '#f0c22c', '#9aa0a6', '#7a5ec9'];
+    for (const c of W.cars) {
+      const M = ch.at(c.x, c.z), y = g.groundAt(c.x, c.z) - 0.05, col = PAINT[c.c], tall = c.seed > 0.7;
+      M.push(c.x, y, c.z, c.rot);
+      M.box(1.75, 0.65, 4.0, col, 0, 0.3, 0);                                   // body
+      M.add(U.box(), col, 0, 0.95, -0.25, null, [1.55, tall ? 0.75 : 0.6, tall ? 2.6 : 2.1]);   // cabin
+      M.add(U.box(), '#2b3440', 0, 1.0, -0.25, null, [1.58, tall ? 0.55 : 0.42, tall ? 2.45 : 1.95]);   // windows all round
+      M.box(1.5, 0.08, tall ? 2.5 : 2.0, '#ffffff', 0, tall ? 1.7 : 1.55, -0.25);  // snow on the roof
+      for (const [sx, sz] of [[-0.82, 1.3], [0.82, 1.3], [-0.82, -1.3], [0.82, -1.3]]) M.add(U.cyl(10), '#1a1a1e', sx, 0.32, sz, [0, 0, Math.PI / 2], [0.32, 0.22, 0.32]);
+      for (const sx of [-0.6, 0.6]) { M.box(0.32, 0.18, 0.05, '#fff6c8', sx, 0.62, 2.0); M.box(0.3, 0.16, 0.05, '#d6283c', sx, 0.62, -2.0); }
+      M.box(0.6, 0.14, 0.05, '#f4f1e8', 0, 0.42, 2.01); M.box(0.6, 0.14, 0.05, '#f2c230', 0, 0.42, -2.01);   // number plates
+      M.box(1.7, 0.1, 0.12, '#3a3d44', 0, 0.3, 2.02); M.box(1.7, 0.1, 0.12, '#3a3d44', 0, 0.3, -2.02);   // bumpers
+      M.pop();
+    }
+    updaters.push(nearOnly(ch.addTo(scene), 140));
+  }
+
+
   scene.add(...treeMeshes(g, trees));
 
   // ---------- hedge round the map edge ----------
@@ -564,7 +584,8 @@ function shopExtras(D, h, w, z, R) {
 
 const awningGeo = () => geoCache.awning || (geoCache.awning = new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, 0, Math.PI / 2).rotateZ(Math.PI / 2).toNonIndexed());
 const wreathGeo = () => geoCache.wreath || (geoCache.wreath = new THREE.TorusGeometry(0.26, 0.08, 6, 12).toNonIndexed());
-const fanGeo = () => geoCache.fan || (geoCache.fan = new THREE.CylinderGeometry(1, 1, 1, 10, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).toNonIndexed());
+// a half disc, round side up, flat side at y = 0, depth along z
+const fanGeo = () => geoCache.fan || (geoCache.fan = new THREE.CylinderGeometry(1, 1, 1, 12, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).toNonIndexed());
 function house(M, h, R, D) {
   const { w, d } = h, wallH = h.h + 1.2, y0 = -1.2;
   const sea = SEAFRONT.has(h.street), grand = !!h.shop || sea || h.seed > 0.82;   // Georgian and Victorian fronts get stone dressings
@@ -655,7 +676,10 @@ function house(M, h, R, D) {
         if (f === 0 && side === 1 && i === doorCol) {
           M.box(1.05, 2.15, 0.14, h.door, x, 0, z);                       // door
           M.box(1.4, 0.12, 0.3, frame, x, 2.15, z);
-          D.add(fanGeo(), '#bfe2f2', x, 2.27, z + 0.02, null, [0.5, 0.42, 0.1]);   // fanlight
+          // fanlight over the door: glass in a painted frame with glazing bars fanning out
+          D.add(fanGeo(), frame, x, 2.27, z + 0.03, null, [0.6, 0.5, 0.12]);
+          D.add(fanGeo(), '#bfe2f2', x, 2.3, z + 0.06, null, [0.48, 0.4, 0.12]);
+          for (let k = 1; k < 4; k++) { const a = k / 4 * Math.PI; D.rod([x, 2.3, z + 0.13], [x + Math.cos(a) * 0.46, 2.3 + Math.sin(a) * 0.38, z + 0.13], 0.018, frame); }
           D.box(1.6, 0.16, 0.6, '#b7b0a3', x, 0, z + 0.3);                          // doorstep
           D.sph(0.05, '#e2b23c', x + 0.35, 1.05, z + 0.1, 1, 1, 1, 6, 4);           // door knob
           D.box(0.3, 0.06, 0.04, '#e2b23c', x, 1.45, z + 0.09);                     // letterbox
@@ -679,6 +703,80 @@ function house(M, h, R, D) {
       }
       // a stone band between the floors
       if (grand && side === 1 && f > 0) D.box(w + 0.04, 0.16, 0.1, stone, 0, f * 2.9 + 0.2, z + 0.02);
+    }
+  }
+  if (!h.shop) homeFront(D, h, -w / 2 + gap * (doorCol + 0.5), gap, R);
+}
+
+// The front of a home: a garden wall, railings or hedge along the pavement with a
+// gap at the gate, a path to the door, bins and pots, and Christmas decorations.
+function homeFront(D, h, doorX, gap, R) {
+  const { w, d } = h, z = d / 2, gz = z + (h.row ? 1.6 : 1.7), s = h.seed;
+  if (!h.row) {
+    const kind = Math.floor(s * 97) % 4;                       // wall, railings, hedge, picket fence
+    const segs = [[-w / 2, doorX - 0.6], [doorX + 0.6, w / 2]];
+    for (const [a, b] of segs) {
+      const L = b - a, mx = (a + b) / 2;
+      if (L < 0.2) continue;
+      if (kind === 0) { D.box(L, 0.55, 0.3, '#b8a58a', mx, 0, gz); D.box(L + 0.04, 0.08, 0.36, '#d6cdb8', mx, 0.55, gz); }
+      else if (kind === 1) {
+        D.box(L, 0.35, 0.28, '#b8a58a', mx, 0, gz);
+        D.box(L, 0.05, 0.05, '#1e1e24', mx, 0.95, gz);
+        for (let x = a + 0.1; x < b; x += 0.18) D.box(0.03, 0.62, 0.03, '#1e1e24', x, 0.35, gz);
+      } else if (kind === 2) D.box(L, 0.95, 0.6, '#3f7a35', mx, 0, gz);
+      else {
+        for (let x = a + 0.08; x < b; x += 0.16) D.box(0.08, 0.7, 0.03, '#f4f1e8', x, 0, gz);
+        D.box(L, 0.06, 0.03, '#f4f1e8', mx, 0.45, gz - 0.03);
+      }
+    }
+    // gate posts and a gate, swung open
+    for (const sx of [-0.6, 0.6]) D.box(0.22, 0.9, 0.22, kind === 2 ? '#3f7a35' : '#b8a58a', doorX + sx, 0, gz);
+    D.add(U.box(), kind === 3 ? '#f4f1e8' : '#1e1e24', doorX - 0.5, 0.1, gz - 0.45, [0, 1.3, 0], [1.0, 0.65, 0.04]);
+    // path up to the door
+    for (let t = 0.3; t < gz - z; t += 0.5) D.box(0.9, 0.04, 0.42, (Math.round(t * 2) % 2) ? '#c9c1b2' : '#bdb4a3', doorX, -0.02, z + t);
+  }
+  // wheelie bins, pots either side of the door
+  const bx = (s < 0.5 ? 1 : -1) * (w / 2 - 0.55);
+  if (Math.abs(bx - doorX) > 1.3) for (let k = 0; k < 2; k++) {
+    const c = ['#2f6b3a', '#2b2e33', '#2f7fd6'][(k + Math.floor(s * 10)) % 3], x = bx - Math.sign(bx) * k * 0.7;
+    D.box(0.58, 1.0, 0.7, c, x, 0, z + 0.55); D.box(0.62, 0.06, 0.76, c, x, 1.0, z + 0.53);
+    for (const sx of [-0.25, 0.25]) D.cyl(0.1, 0.1, 0.06, '#1a1a1e', x + sx, 0.06, z + 0.2, 8);
+  }
+  if (s > 0.3) for (const sx of [-0.85, 0.85]) { D.cyl(0.22, 0.17, 0.42, '#a0634a', doorX + sx, 0, z + 0.35, 8); D.sph(0.3, '#3f7a35', doorX + sx, 0.62, z + 0.35, 1, 1.2, 1, 8, 6); }
+  // Christmas: icicle lights along the eaves, lights round the door, a tree in the
+  // window, and in some gardens a snowman or a light-up reindeer
+  if (s > 0.25 && s < 0.7) {
+    for (let x = -w / 2 + 0.15; x < w / 2; x += 0.3) {
+      const drop = 0.12 + ((x * 13.7) % 1 + 1) % 1 * 0.3;
+      D.box(0.025, drop, 0.025, '#ffffff', x, h.h - 0.2 - drop, z + 0.14);
+      D.sph(0.04, '#ffffff', x, h.h - 0.22 - drop, z + 0.14, 1, 1, 1, 5, 3);
+    }
+  }
+  if (s > 0.6) for (let k = 0; k < 14; k++) {
+    const t = k / 13, px = doorX + (t < 0.33 ? -0.7 : t > 0.66 ? 0.7 : -0.7 + (t - 0.33) / 0.33 * 1.4), py = t < 0.33 ? t / 0.33 * 2.6 : t > 0.66 ? (1 - t) / 0.34 * 2.6 : 2.75;
+    D.sph(0.06, ['#ff3b4f', '#ffd23f', '#3fd2ff', '#5fe36b'][k % 4], px, py, z + 0.12, 1, 1, 1, 5, 3);
+  }
+  if (Math.floor(s * 31) % 3 === 0) {
+    const tx = doorX + (doorX > 0 ? -gap : gap);
+    if (Math.abs(tx) < w / 2 - 0.4) { D.cone(0.38, 1.0, '#2f6b3a', tx, 0.9, z + 0.1, 8); for (let k = 0; k < 5; k++) D.sph(0.05, ['#ff3b4f', '#ffd23f', '#ffffff'][k % 3], tx + Math.cos(k * 2.3) * 0.2, 1.05 + k * 0.13, z + 0.22, 1, 1, 1, 5, 3); D.sph(0.06, '#ffd23f', tx, 1.92, z + 0.12, 1, 1, 1, 5, 3); }
+  }
+  if (!h.row && Math.abs(bx - doorX) > 1.3) {
+    const gx2 = -bx * 0.6;
+    if (Math.floor(s * 53) % 5 === 0) {
+      // a snowman with a hat, scarf and carrot nose
+      D.sph(0.42, '#ffffff', gx2, 0.35, z + 1.0); D.sph(0.3, '#ffffff', gx2, 0.95, z + 1.0); D.sph(0.22, '#ffffff', gx2, 1.38, z + 1.0);
+      D.cyl(0.16, 0.16, 0.28, '#1e1e24', gx2, 1.55, z + 1.0, 8); D.cyl(0.24, 0.24, 0.03, '#1e1e24', gx2, 1.55, z + 1.0, 8);
+      D.cyl(0.24, 0.26, 0.1, '#d6283c', gx2, 1.15, z + 1.0, 8);
+      D.add(U.cone(6), '#f08a2e', gx2, 1.38, z + 1.2, [Math.PI / 2, 0, 0], [0.04, 0.18, 0.04]);
+      for (const sx of [-0.07, 0.07]) D.sph(0.025, '#1e1e24', gx2 + sx, 1.45, z + 1.2, 1, 1, 1, 5, 3);
+    } else if (Math.floor(s * 53) % 5 === 1) {
+      // a light-up wire reindeer
+      const c = '#f4f1e8', x0 = gx2, z0 = z + 0.95;
+      D.rod([x0 - 0.35, 0.55, z0], [x0 + 0.35, 0.6, z0], 0.05, c);
+      for (const [lx, lz] of [[-0.3, -0.1], [-0.3, 0.1], [0.3, -0.1], [0.3, 0.1]]) D.rod([x0 + lx, 0, z0 + lz], [x0 + lx * 0.9, 0.55, z0], 0.03, c);
+      D.rod([x0 + 0.35, 0.6, z0], [x0 + 0.5, 0.95, z0], 0.04, c); D.sph(0.09, c, x0 + 0.55, 1.0, z0, 1.4, 1, 1, 6, 4);
+      D.sph(0.04, '#ff3b4f', x0 + 0.68, 0.98, z0, 1, 1, 1, 5, 3);
+      for (const sz of [-0.07, 0.07]) { D.rod([x0 + 0.5, 1.05, z0 + sz], [x0 + 0.45, 1.3, z0 + sz * 2.5], 0.02, c); D.rod([x0 + 0.47, 1.2, z0 + sz * 1.8], [x0 + 0.6, 1.3, z0 + sz * 2], 0.02, c); }
     }
   }
 }

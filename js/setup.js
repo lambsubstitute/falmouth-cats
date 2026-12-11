@@ -3,7 +3,7 @@
 import { MAP } from './mapdata.js';
 import { buildTerrain } from './terrain.js';
 import { makeNav } from './nav.js';
-import { placeHouses, placeTrees, seafront, parkThings, marketStalls } from './town.js';
+import { placeHouses, placeTrees, seafront, parkThings, marketStalls, parkCars } from './town.js';
 import { PATHS, POND, DOCKS, RESERVED } from './sights.js';
 import { solids, LM } from './solids.js';
 
@@ -17,6 +17,7 @@ export function setupWorld() {
   const market = marketStalls(terrain, LM.tree);
   const houses = placeHouses(MAP, terrain, RESERVED);
   const trees = placeTrees(MAP, terrain, RESERVED);
+  const cars = parkCars(MAP, terrain, PATHS);
   const nav = makeNav(MAP, PATHS);
-  return { MAP, terrain, houses, trees, nav, front, parks, market };
+  return { MAP, terrain, houses, trees, nav, front, parks, market, cars };
 }

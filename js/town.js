@@ -28,7 +28,7 @@ export function placeHouses(MAP, g, reserved, seed = 7) {
     });
     return ok;
   }
-  function tryHouse(cx, cz, w, d, rot, street, shop) {
+  function tryHouse(cx, cz, w, d, rot, street, shop, row = 0) {
     if (nearReserved(cx, cz, Math.max(w, d) / 2)) return false;
     const poly = rectPoly(cx, cz, w + 0.6, d + 0.6, rot);
     if (!fits(poly)) return false;
@@ -40,7 +40,7 @@ export function placeHouses(MAP, g, reserved, seed = 7) {
       color: ((p) => p[Math.floor(rand() * p.length)])(SHOP_STREETS.has(street) ? GEORGIAN : sea ? SEAWHITE : PAINT), roof: ROOFS[Math.floor(rand() * ROOFS.length)],
       trim: rand() < 0.3 ? '#2f4f6f' : '#ffffff', door: SHOPFRONT[Math.floor(rand() * SHOPFRONT.length)],
       shop: shop ? FASCIA[Math.floor(rand() * FASCIA.length)] : null, sign: Math.floor(rand() * SHOP_NAMES.length), awning: rand() < 0.3,
-      street, chimney: rand() < 0.6 || shop, seed: rand(),
+      street, chimney: rand() < 0.6 || shop, seed: rand(), row,
     });
     return true;
   }
@@ -59,7 +59,7 @@ export function placeHouses(MAP, g, reserved, seed = 7) {
         const m = along(pts, p + w / 2), ml = Math.hypot(m.dx, m.dz) || 1;
         const ux = m.dx / ml, uz = m.dz / ml, nx = -uz * side, nz = ux * side;   // n: away from the road
         const off = r.w / 2 + (shop ? 1.6 : 2.4) + d / 2 + (row ? 10 + rand() * 3 : 0);
-        if (tryHouse(m.x + nx * off, m.z + nz * off, w, d, Math.atan2(-nx, -nz), r.name, shop && row === 0)) p += w + (rand() < 0.75 ? 0.05 : 1 + rand() * 2);
+        if (tryHouse(m.x + nx * off, m.z + nz * off, w, d, Math.atan2(-nx, -nz), r.name, shop && row === 0, row)) p += w + (rand() < 0.75 ? 0.05 : 1 + rand() * 2);
         else p += 1.2;
       }
     }
@@ -283,4 +283,30 @@ export function marketStalls(g, tree, seed = 41) {
   }
   for (const o of out) g.block({ rect: [o.x, o.z, o.w, o.d, o.rot], h: 3 });
   return out;
+}
+
+// Cars parked along the kerb of the quieter streets, clear of junctions. Blocked
+// (low), and each sits wholly on the road so walkers and cats can pass beside it.
+export function parkCars(MAP, g, paths = [], seed = 61) {
+  const rand = rng(seed), cars = [];
+  const lines = MAP.roads.map((r) => ({ name: r.name, pts: r.n.map((i) => MAP.nodes[i]), r: r.w / 2 + 7 }));
+  for (const r of MAP.roads) {
+    if (SHOP_STREETS.has(r.name) || r.kind === 'primary' || r.kind === 'pedestrian' || r.w < 5.5) continue;
+    const pts = r.n.map((i) => MAP.nodes[i]), L = pathLength(pts);
+    for (let s = 6; s < L - 6; s += 7 + rand() * 9) {
+      if (rand() < 0.45) continue;
+      const a = along(pts, s), al = Math.hypot(a.dx, a.dz) || 1, ux = a.dx / al, uz = a.dz / al, side = rand() < 0.5 ? 1 : -1;
+      const nx = -uz * side, nz = ux * side, off = r.w / 2 - 1.15, x = a.x + nx * off, z = a.z + nz * off, rot = Math.atan2(ux, uz) + (rand() < 0.5 ? 0 : Math.PI);
+      if (lines.some((l) => l !== lines[MAP.roads.indexOf(r)] && l.name !== r.name && segDist(x, z, l.pts) < l.r)) continue;
+      let ok = true;
+      for (const t of [-2.2, 0, 2.2]) for (const w of [-0.95, 0.95]) {
+        const px = x + ux * t + nx * w, pz = z + uz * t + nz * w, k = g.idx(px, pz);
+        if (k < 0 || g.blocked[k] || g.type[k] !== T.ROAD) ok = false;
+      }
+      if (!ok || cars.some((c) => Math.hypot(c.x - x, c.z - z) < 5) || paths.some((p) => segDist(x, z, p.pts) < 4.5)) continue;
+      cars.push({ x, z, rot, c: Math.floor(rand() * 8), seed: rand() });
+    }
+  }
+  for (const c of cars) g.block({ rect: [c.x, c.z, 1.8, 4.2, c.rot], low: true });
+  return cars;
 }
