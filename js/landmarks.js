@@ -83,7 +83,19 @@ function flag(kind = 'piran') {
 export function buildLandmarks(scene, W) {
   const g = W.terrain;
   const M = new Merger();
-  const flags = [], bobbers = [], spinners = [];
+  const flags = [], bobbers = [], spinners = [], puffs = [];
+  // Christmas bulbs, in two sets that take turns to glow. They share the landmark frames,
+  // so push and pop them along with M (lit()).
+  const bulbs = [new Merger(), new Merger()], BULB = ['#ff3b4f', '#ffd23f', '#3fd2ff', '#5fe36b', '#ff8fd0', '#ffffff'];
+  let nb = 0;
+  const bulb = (x, y, z, r = 0.12) => bulbs[nb % 2].sph(r, BULB[nb++ % BULB.length], x, y, z, 1, 1, 1, 6, 4);
+  const lit = (x, y, z, ry) => { M.push(x, y, z, ry); bulbs.forEach((b) => b.push(x, y, z, ry)); };
+  const unlit = () => { M.pop(); bulbs.forEach((b) => b.pop()); };
+  // a string of bulbs from a to b, on a dark wire
+  const string = (a, b, n, sag = 0.15) => {
+    M.rod(a, b, 0.02, '#2a2a30');
+    for (let i = 0; i <= n; i++) { const t = i / n; bulb(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag - 0.1, a[2] + (b[2] - a[2]) * t); }
+  };
   const gy = (x, z) => g.groundAt(x, z);
   const add = (...o) => scene.add(...o);
   const pole = (x, z, y, h, kind) => {
@@ -94,7 +106,20 @@ export function buildLandmarks(scene, W) {
   // ---------- Cat Rescue HQ and its pen ----------
   {
     const o = LM.hq, y = gy(o.x, o.z) - 0.3;
-    M.push(o.x, y, o.z, o.rot);
+    lit(o.x, y, o.z, o.rot);
+    for (const sz of [1, -1]) string([-(o.w + 1.2) / 2, 3.55, sz * (o.d + 1.6) / 2], [(o.w + 1.2) / 2, 3.55, sz * (o.d + 1.6) / 2], 16, 0.05);
+    M.add(new THREE.TorusGeometry(0.34, 0.11, 6, 14).toNonIndexed(), '#2e7d3a', 0, 2.2, o.d / 2 + 0.16);              // wreath on the door
+    for (let k = 0; k < 4; k++) M.sph(0.06, '#d8303c', -0.2 + k * 0.13, 1.94 + (k % 2) * 0.05, o.d / 2 + 0.3, 1, 1, 1, 6, 4);
+    M.box(0.55, 0.48, 0.06, '#3a2a1e', 0.45, 0.32, o.d / 2 + 0.11); M.box(0.45, 0.38, 0.07, '#8a6a4a', 0.45, 0.37, o.d / 2 + 0.12);   // cat flap
+    for (const sx of [-1, 1]) {
+      // pots of flowers either side of the door, and a lantern
+      M.cyl(0.32, 0.25, 0.55, '#c0663f', sx * 1.45, 0.3, o.d / 2 + 0.55, 10);
+      M.sph(0.36, '#3f8f3a', sx * 1.45, 0.98, o.d / 2 + 0.55, 1, 0.8, 1, 8, 6);
+      for (let k = 0; k < 5; k++) M.sph(0.1, BULB[k], sx * 1.45 + Math.cos(k * 1.3) * 0.24, 1.12, o.d / 2 + 0.55 + Math.sin(k * 1.3) * 0.24, 1, 1, 1, 6, 4);
+    }
+    M.box(0.08, 0.08, 0.4, '#1e1e24', -1.15, 2.5, o.d / 2 + 0.2); M.box(0.3, 0.42, 0.3, '#1e1e24', -1.15, 2.1, o.d / 2 + 0.4); M.box(0.22, 0.3, 0.22, '#fff1b8', -1.15, 2.16, o.d / 2 + 0.4);
+    // paw prints up the path to the door
+    for (let k = 0; k < 6; k++) M.add(U.sph(8, 4), '#c98446', (k % 2 ? 0.25 : -0.25), 0.33, o.d / 2 + 1.6 + k * 0.55, null, [0.14, 0.02, 0.17]);
     M.box(o.w, 3.6, o.d, '#e0a15e');                          // wooden hut
     for (let i = 0; i < 9; i++) M.box(0.08, 3.4, o.d + 0.05, '#c98446', -o.w / 2 + 0.5 + i * 0.9, 0.2, 0);
     M.box(o.w + 0.3, 0.5, o.d + 0.3, '#8c6a4a');
@@ -105,7 +130,7 @@ export function buildLandmarks(scene, W) {
     // a cat sitting on the roof ridge
     M.sph(0.45, '#f08a2e', 1.8, 6.1, 0, 1, 0.8, 0.9); M.sph(0.32, '#f08a2e', 1.8, 6.8, 0.25);
     M.cone(0.12, 0.25, '#f08a2e', 1.65, 7.0, 0.25, 4); M.cone(0.12, 0.25, '#f08a2e', 1.95, 7.0, 0.25, 4);
-    M.pop();
+    unlit();
     const s = sign('CAT RESCUE HQ', { w: 6.4, h: 1.3, bg: '#e8436f', sub: 'Drop your cats off here!' });
     add(frame(o, y, s, 0, 4.6, o.d / 2 + 0.75));
     // bunting
@@ -157,6 +182,22 @@ export function buildLandmarks(scene, W) {
     M.cyl(3.4, 3.4, 0.45, '#59646e', tx, 21.1, 0, 20);
     M.cyl(0.9, 1.1, 1.2, '#bab3a3', tx, 21.55, 0, 12);
     M.cone(1.2, 0.8, '#59646e', tx, 22.75, 0, 12);
+    // timber rails across the cladding, and a ridge on each roof
+    for (const hh of [3.8, 6.6]) for (const sz of [1, -1]) M.box(o.w + 0.1, 0.18, 0.14, OAK_L, 0, hh, sz * (o.d / 2 + 0.06));
+    // banners on poles along the front
+    for (const [bx, c] of [[-3.5, '#1d3f5e'], [9.6, '#e0a33a'], [11.2, '#1d3f5e']]) {
+      M.cyl(0.06, 0.06, 6, '#59646e', bx, 0, o.d / 2 + 1.4, 6);
+      M.box(0.9, 2.4, 0.05, c, bx + 0.48, 3.2, o.d / 2 + 1.4); M.box(0.9, 0.1, 0.07, '#ffffff', bx + 0.48, 4.6, o.d / 2 + 1.4);
+    }
+    // a Falmouth working boat on a cradle by the door, with its red gaff sail up
+    {
+      const bx = o.w / 2 + 3.2, bz = o.d / 2 - 2;
+      M.box(1.4, 0.6, 0.3, '#59646e', bx, 0, bz - 1.6); M.box(1.4, 0.6, 0.3, '#59646e', bx, 0, bz + 1.6);
+      M.box(1.8, 1.0, 5.5, '#2f5d8a', bx, 0.6, bz); M.cone(0.9, 1.6, '#2f5d8a', bx, 0.6, bz + 2.75, 4);
+      M.box(1.9, 0.12, 5.6, '#f4f1e8', bx, 1.6, bz);
+      M.cyl(0.07, 0.07, 7, '#8a6a4a', bx, 1.6, bz + 0.8, 6);
+      M.add(prism([[0, 0], [-3.4, 0], [-3.6, 4.2], [-0.2, 5.4]]), '#b8432f', bx, 2.4, bz + 0.75, null, [0.05, 1, 1]);
+    }
     M.pop();
     add(frame(o, y, sign('National Maritime Museum', { w: 9, h: 1.1, bg: '#1d3f5e', sub: 'Cornwall' }), 2.5, 4.6, o.d / 2 + 0.14));
     const c = Math.cos(o.rot), s = Math.sin(o.rot);
@@ -200,6 +241,11 @@ export function buildLandmarks(scene, W) {
     M.box(1.9, 0.35, 1.9, '#8a4330', x, y + 9.0, z);
     M.box(1.6, 0.3, 1.6, '#9a4634', x, y + 9.35, z);
     M.box(0.7, 0.5, 0.06, '#6f6a55', x, y + 4.2, z + 0.99);          // the plaque
+    // it burned smuggled tobacco, so it still puffs a little smoke
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), mat('#e9e6e0', { transparent: true, opacity: 0.6, depthWrite: false }));
+      add(m); puffs.push({ m, i, x, y: y + 9.7, z });
+    }
     // the octagonal shelter on the quay, with a flag on top
     const o = LM.shelter;
     M.cyl(o.r, o.r, 0.25, '#bdb5a8', o.x, y, o.z, 8);
@@ -223,6 +269,18 @@ export function buildLandmarks(scene, W) {
       M.gable(0.12, 0.7, 1.0, '#45556a', wx, 4.0, wz, Math.PI / 2);
       M.box(1.3, 0.15, 0.2, QUOIN, wx, 1.7, wz);
     }
+    // buttresses between the windows, and stained glass in the windows
+    for (const sz of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const bx = cx - nw / 2 + 0.6 + i * ((nw - 1.2) / 3);
+        M.box(0.6, 4.2, 0.7, STONE_D, bx, 0, sz * (o.d / 2 + 0.3)); M.add(sq(0.3, 0.3, 0.6), STONE_D, bx, 4.2, sz * (o.d / 2 + 0.3), null, [1, 1, 1.15]);
+      }
+      for (let i = 0; i < 3; i++) {
+        const wx = cx - nw / 2 + 1.8 + i * ((nw - 3.6) / 2), wz = sz * (o.d / 2 + 0.1);
+        for (let k = 0; k < 6; k++) M.box(0.36, 0.5, 0.05, ['#c0392b', '#2f7fd6', '#f2c230', '#16a37f', '#7a5ec9', '#e07a3c'][(k + i) % 6], wx + (k % 2 ? 0.2 : -0.2), 2.05 + Math.floor(k / 2) * 0.62, wz);
+      }
+    }
+    M.add(new THREE.TorusGeometry(0.3, 0.1, 6, 14).toNonIndexed(), '#2e7d3a', cx - 1, 1.6, o.d / 2 + 2.32);
     M.box(0.12, 2.8, 2.0, '#45556a', cx + nw / 2 + 0.03, 2, 0);
     M.gable(0.12, 1.0, 2.0, '#45556a', cx + nw / 2 + 0.03, 4.8, 0);
     M.box(2.4, 3, 2.2, STONE_D, cx - 1, 0, o.d / 2 + 1.1);            // porch
@@ -260,6 +318,10 @@ export function buildLandmarks(scene, W) {
       const t = R(), yy = 1.6 + t * 9.6, r = 4.0 * (1 - t * 0.85) + 0.05, a = R() * 6.28;
       M.sph(0.22, bc[i % bc.length], x + Math.cos(a) * r, y + yy, z + Math.sin(a) * r, 1, 1, 1, 8, 6);
     }
+    for (let i = 0; i < 90; i++) {
+      const t = i / 90, yy = 1.5 + t * 9.8, r = 4.2 * (1 - t * 0.86) + 0.12, a = t * Math.PI * 2 * 5.5;
+      bulb(x + Math.cos(a) * r, y + yy, z + Math.sin(a) * r, 0.15);
+    }
     const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.75), glow('#ffe14d'));
     star.position.set(x, y + 12.3, z); star.scale.set(1, 1.3, 0.4); add(star); spinners.push(star);
     for (const [dx, dz, c, s] of [[2, 1.4, '#e8436f', 0.9], [-1.6, 2.1, '#3fa7e0', 0.7], [1.1, -2.2, '#ffd23f', 0.8], [-2.2, -1, '#5fe36b', 0.6]]) {
@@ -292,7 +354,10 @@ export function buildLandmarks(scene, W) {
   // ---------- The Falmouth Hotel ----------
   {
     const o = LM.hotel, y = gy(o.x, o.z) - 0.4;
-    M.push(o.x, y, o.z, o.rot);
+    lit(o.x, y, o.z, o.rot);
+    string([-o.w / 2 + 3.3, 14.3, o.d / 2 + 0.3], [o.w / 2 - 3.3, 14.3, o.d / 2 + 0.3], 34, 0);
+    string([-2.5, 3.7, o.d / 2 + 2.5], [2.5, 3.7, o.d / 2 + 2.5], 8, 0.1);
+    for (const sx of [-1, 1]) string([sx * (o.w / 2 - 1.5), 17, o.d / 2 + 0.5], [sx * (o.w / 2 - 1.5), 0.6, o.d / 2 + 0.5], 22, 0);
     M.box(o.w, 14, o.d, '#f3ead2');
     M.box(o.w + 0.4, 0.5, o.d + 0.4, '#d9ceb2', 0, 14, 0);
     M.add(new THREE.CylinderGeometry(0.62, 0.85, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0).toNonIndexed(), SLATE, 0, 14.5, 0, null, [o.w * 1.05, 3, o.d * 1.15]);
@@ -315,7 +380,7 @@ export function buildLandmarks(scene, W) {
     M.box(5, 0.5, 2.6, '#ffffff', 0, 3.2, o.d / 2 + 1.2);
     for (const sx of [-2.2, 2.2]) M.cyl(0.2, 0.2, 3.2, '#ffffff', sx, 0, o.d / 2 + 2.3, 10);
     M.box(2, 2.6, 0.2, '#5b3a26', 0, 0, o.d / 2 + 0.05);
-    M.pop();
+    unlit();
     add(frame(o, y, sign('The Falmouth Hotel', { w: 8, h: 1.1, bg: '#2b4a3a' }), 0, 4.2, o.d / 2 + 2.55));
     const c = Math.cos(o.rot), s = Math.sin(o.rot);
     for (const lx of [-5, 5]) pole(o.x + lx * c + (o.d / 2 + 4) * s, o.z - lx * s + (o.d / 2 + 4) * c, y + 0.3, 7, lx < 0 ? 'piran' : '#2f6fd6');
@@ -331,6 +396,11 @@ export function buildLandmarks(scene, W) {
     M.cyl(2.6, 2.6, 4, GRANITE, x + 2, y + 9.5, z - 1.5, 14);        // stair turret
     for (let i = 0; i < 10; i++) if (i % 2) { const a = i / 10 * 6.283; M.box(0.7, 0.7, 0.6, GRANITE, x + 2 + Math.cos(a) * 2.5, y + 13.5, z - 1.5 + Math.sin(a) * 2.5, -a); }
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.3; M.box(0.9, 1.4, 0.2, '#3d3833', x + Math.cos(a) * 6.55, y + 5 + (i % 2) * 2, z + Math.sin(a) * 6.55, Math.PI / 2 - a); }
+    for (const hh of [2.2, 4.4, 6.6, 8.6]) M.cyl(6.66, 6.66, 0.2, GRANITE_D, x, y + hh, z, 22);   // courses of dressed stone
+    M.cyl(10.45, 10.45, 0.25, GRANITE, x, y + 1.6, z, 24);
+    M.box(3.2, 4.2, 0.4, GRANITE_D, x, y + 3.0, z + 6.3);            // stone door surround
+    M.box(1.6, 1.3, 0.2, '#c0392b', x, y + 7.4, z + 6.62); M.box(1.3, 1.0, 0.24, '#e2b23c', x, y + 7.55, z + 6.64);   // the royal arms over the door
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283 + 0.95; M.box(0.25, 1.3, 0.2, '#3d3833', x + Math.cos(a) * 6.62, y + 3.6 + (i % 3) * 1.7, z + Math.sin(a) * 6.62, Math.PI / 2 - a); }   // arrow slits
     M.box(2.2, 3.2, 0.4, '#4a3a2c', x, y + 3.2, z + 6.45);           // door, up a stair
     M.box(2.6, 0.4, 3.6, GRANITE_D, x, y + 3.0, z + 8.2);
     pole(x + 2, z - 1.5, y + 13.5, 5, 'piran');
@@ -347,6 +417,9 @@ export function buildLandmarks(scene, W) {
       for (let i = 0; i < 5; i++) for (const sz of [-1, 1]) M.box(0.8, 0.8, 0.5, GRANITE, gh.x - gh.w / 2 + 0.6 + i * 1.2, yy + 8, gh.z + sz * (gh.d / 2 - 0.25));
       for (let i = 0; i < 6; i++) M.box(0.5, 0.8, 0.8, GRANITE, gh.x - gh.w / 2 + 0.25, yy + 8, gh.z - gh.d / 2 + 0.7 + i * 1.3);
       for (const dz of [-2.2, 2.2]) M.box(0.1, 1.1, 0.8, '#3d3833', gh.x - gh.w / 2 - 0.03, yy + 4.6, gh.z + dz);
+      for (const hh of [2.5, 5.2]) M.box(gh.w + 0.08, 0.18, gh.d + 0.08, GRANITE_D, gh.x, yy + hh, gh.z);
+      for (const dz of [-3, -1, 1, 3]) M.box(0.1, 1.0, 0.22, '#3d3833', gh.x - gh.w / 2 - 0.04, yy + 6.3, gh.z + dz);
+      M.box(0.2, 3.2, 2.4, GRANITE_D, gh.x - gh.w / 2 - 0.02, yy + 0.2, gh.z);           // gateway arch surround
       M.box(0.1, 2.6, 1.6, '#4a3a2c', gh.x - gh.w / 2 - 0.03, yy + 0.3, gh.z);
       const tx = gh.x - gh.w / 2 + 1, tz = gh.z + gh.d / 2 - 1;
       M.box(2, 11.5, 2, GRANITE, tx, yy, tz);
@@ -375,6 +448,10 @@ export function buildLandmarks(scene, W) {
       const yy = gy(s.x, s.z) - 0.6;
       M.box(2.0, 3.8, s.len, '#a59e90', s.x, yy, s.z, s.rot);
       M.box(2.3, 0.35, s.len, '#8f887b', s.x, yy + 3.8, s.z, s.rot);
+      // battlements along the outer edge
+      M.push(s.x, yy + 4.15, s.z, s.rot);
+      for (let k = -s.len / 2 + 0.5; k < s.len / 2 - 0.3; k += 1.3) M.box(0.5, 0.65, 0.7, '#a59e90', 0.85, 0, k);
+      M.pop();
     }
     for (const [gx, gz] of GATES) {
       const yy = gy(gx, gz) - 0.4, a = Math.atan2(gx - x, gz - z);
@@ -658,12 +735,21 @@ export function buildLandmarks(scene, W) {
   }
 
   scene.add(M.mesh());
+  const bulbMats = bulbs.map((b) => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); add(new THREE.Mesh(b.geometry(), m)); return m; });
 
   return {
     pen: LM.pen,
     update(dt, t) {
       for (const f of flags) f.userData.wave(t + f.position.x);
       for (const s of spinners) s.rotation.y = t * 0.8;
+      const on = Math.floor(t * 1.5) % 2;
+      bulbMats[0].color.setScalar(on ? 1 : 0.4); bulbMats[1].color.setScalar(on ? 0.4 : 1);
+      for (const p of puffs) {
+        const k = (t * 0.22 + p.i / 5) % 1;
+        p.m.position.set(p.x + k * 2.5, p.y + k * 7, p.z + k * 0.8);
+        p.m.scale.setScalar(0.5 + k * 2.2);
+        p.m.material.opacity = 0.85 * (1 - k) * Math.min(1, k * 6);
+      }
       for (const b of bobbers) {
         if (b.swan !== undefined) {
           const a = t * 0.08 + b.swan * 1.57, x = POND.x + Math.cos(a) * POND.rx * 0.55, z = POND.z + Math.sin(a) * POND.rz * 0.5;
