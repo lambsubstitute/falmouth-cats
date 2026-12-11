@@ -137,9 +137,27 @@ export function buildWorld(scene, W) {
     geo.setAttribute('color', new THREE.BufferAttribute(colr, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, VC);
-    ground.receiveShadow = true;
-    scene.add(ground);
+    // cut into tiles that share the vertices, so off-screen ground is skipped
+    const T_N = 40;
+    for (let j0 = 0; j0 < nz - 1; j0 += T_N) for (let i0 = 0; i0 < nx - 1; i0 += T_N) {
+      const sub = [];
+      let lo = Infinity, hi = -Infinity;
+      for (let j = j0; j < Math.min(nz - 1, j0 + T_N); j++) for (let i = i0; i < Math.min(nx - 1, i0 + T_N); i++) {
+        const a = j * nx + i, b = a + 1, cc = a + nx, d = cc + 1;
+        sub.push(a, cc, b, b, cc, d);
+        lo = Math.min(lo, pos[a * 3 + 1]); hi = Math.max(hi, pos[a * 3 + 1]);
+      }
+      const tg = new THREE.BufferGeometry();
+      for (const k of ['position', 'normal', 'color']) tg.setAttribute(k, geo.attributes[k]);
+      tg.setIndex(sub);
+      const a0 = j0 * nx + i0, a1 = Math.min(nz - 1, j0 + T_N) * nx + Math.min(nx - 1, i0 + T_N);
+      const cx = (pos[a0 * 3] + pos[a1 * 3]) / 2, cz = (pos[a0 * 3 + 2] + pos[a1 * 3 + 2]) / 2;
+      const r = Math.hypot(pos[a1 * 3] - pos[a0 * 3], pos[a1 * 3 + 2] - pos[a0 * 3 + 2], hi - lo) / 2 + 1;
+      tg.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, (lo + hi) / 2, cz), r);
+      const ground = new THREE.Mesh(tg, VC);
+      ground.receiveShadow = true;
+      scene.add(ground);
+    }
     // the sea floor beyond the map edges
     const skirt = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000), mat(C.deep));
     skirt.rotation.x = -Math.PI / 2; skirt.position.y = -4.6;
@@ -197,7 +215,7 @@ export function buildWorld(scene, W) {
 
   // ---------- piers, quays and pontoons ----------
   {
-    const M = new Merger(), deck = new Merger(), R2 = rng(71);
+    const M = new Merger(160), deck = new Merger(), R2 = rng(71), berthed = new Merger(160);
     const shapeOf = (pts) => { const s = new THREE.Shape(); pts.forEach(([x, z], i) => (i ? s.lineTo(x, -z) : s.moveTo(x, -z))); return s; };
     for (const p of MAP.piers) {
       if (p.closed) {
@@ -284,9 +302,7 @@ export function buildWorld(scene, W) {
             const out = 2.6, bx = fx + (a.dx / dl) * 3.2 * sd + nx * out, bz = fz + (a.dz / dl) * 3.2 * sd + nz * out, kb = g.idx(bx, bz);
             if (kb < 0 || g.type[kb] !== T.SEA || R2() < 0.25) continue;
             const kind = ['yacht', 'launch', 'yacht', 'launch', 'yacht', 'dinghy'][Math.floor(R2() * 6)];
-            const bm = makeBoat(kind, ['#ffffff', '#1f3f66', '#f4f1e8', '#d64545', '#2f7fd6', '#16a37f'][Math.floor(R2() * 6)], R2()).mesh();
-            bm.position.set(bx, WATER_Y, bz); bm.rotation.y = ry + (R2() < 0.5 ? 0 : Math.PI);
-            scene.add(bm);
+            berthed.merge(makeBoat(kind, ['#ffffff', '#1f3f66', '#f4f1e8', '#d64545', '#2f7fd6', '#16a37f'][Math.floor(R2() * 6)], R2()), bx, WATER_Y, bz, ry + (R2() < 0.5 ? 0 : Math.PI));
           }
         }
       }
@@ -301,7 +317,7 @@ export function buildWorld(scene, W) {
       }
     }
     deck.add(new THREE.BoxGeometry(0.01, 0.01, 0.01).toNonIndexed(), '#000000');
-    scene.add(M.mesh(), layer(deck, 1));
+    scene.add(M.mesh(), layer(deck, 1), berthed.mesh());
   }
 
   // ---------- houses ----------
@@ -619,15 +635,22 @@ function treeMeshes(g, trees) {
     const list = trees.filter((t) => t.kind === kind);
     if (!list.length) continue;
     const M = new Merger(); build(M);
-    const im = new THREE.InstancedMesh(M.geometry(), VC, list.length);
+    const geo = M.geometry();
+    // one instanced mesh per 160 m tile, so off-screen trees are skipped
+    const tiles = new Map();
+    for (const t of list) { const k = Math.floor(t.x / 160) + "," + Math.floor(t.z / 160); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(t); }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
-    list.forEach((t, i) => {
-      p.set(t.x, g.groundAt(t.x, t.z) - 0.1, t.z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot); s.setScalar(t.s);
-      im.setMatrixAt(i, m4.compose(p, q, s));
-      im.setColorAt(i, col.setHSL(0, 0, 0.88 + t.tint * 0.2));
-    });
-    im.castShadow = true; im.receiveShadow = true;
-    out.push(im);
+    for (const tl of tiles.values()) {
+      const im = new THREE.InstancedMesh(geo, VC, tl.length);
+      tl.forEach((t, i) => {
+        p.set(t.x, g.groundAt(t.x, t.z) - 0.1, t.z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot); s.setScalar(t.s);
+        im.setMatrixAt(i, m4.compose(p, q, s));
+        im.setColorAt(i, col.setHSL(0, 0, 0.88 + t.tint * 0.2));
+      });
+      im.computeBoundingSphere();
+      im.castShadow = true; im.receiveShadow = true;
+      out.push(im);
+    }
   }
   return out;
 }

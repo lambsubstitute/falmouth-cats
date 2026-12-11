@@ -691,7 +691,7 @@ function frame(now) {
 
 // Debug helpers for testing in the browser console.
 window.__cats = {
-  get rescue() { return rescue; }, get state() { return state; }, get W() { return W; },
+  get rescue() { return rescue; }, get state() { return state; }, get W() { return W; }, get scene() { return scene; },
   tp(x, z) { rescue.me.x = x; rescue.me.z = z; },
   cam() { return { cam: camera.position.toArray().map((v) => +v.toFixed(2)), me: [rescue.me.x, rescue.me.z], camD, yaw, pitch }; },
   look(y, p, d) { yaw = y; if (p !== undefined) pitch = p; if (d !== undefined) camDist = d; },

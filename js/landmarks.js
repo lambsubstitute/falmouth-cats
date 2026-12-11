@@ -84,11 +84,11 @@ function flag(kind = 'piran') {
 
 export function buildLandmarks(scene, W) {
   const g = W.terrain;
-  const M = new Merger();
+  const M = new Merger(160);
   const flags = [], bobbers = [], spinners = [], puffs = [];
   // Christmas bulbs, in two sets that take turns to glow. They share the landmark frames,
   // so push and pop them along with M (lit()).
-  const bulbs = [new Merger(), new Merger()], BULB = ['#ff3b4f', '#ffd23f', '#3fd2ff', '#5fe36b', '#ff8fd0', '#ffffff'];
+  const bulbs = [new Merger(160), new Merger(160)], BULB = ['#ff3b4f', '#ffd23f', '#3fd2ff', '#5fe36b', '#ff8fd0', '#ffffff'];
   let nb = 0;
   const bulb = (x, y, z, r = 0.12) => bulbs[nb % 2].sph(r, BULB[nb++ % BULB.length], x, y, z, 1, 1, 1, 6, 4);
   const lit = (x, y, z, ry) => { M.push(x, y, z, ry); bulbs.forEach((b) => b.push(x, y, z, ry)); };
@@ -778,7 +778,7 @@ export function buildLandmarks(scene, W) {
   // ---------- the beaches: surf, rock pools, tideline, sandcastles, windbreaks ----------
   const foams = [];
   {
-    const R = rng(88), foam = [new Merger(), new Merger()];
+    const R = rng(88), foam = [new Merger(160), new Merger(160)];
     const dS = (x, z) => { const k = g.idx(x, z); return k < 0 ? 0 : g.dSea[k]; };
     const isB = (x, z) => g.typeAt(x, z) === T.BEACH;
     // direction up the beach, away from the sea
@@ -891,8 +891,10 @@ export function buildLandmarks(scene, W) {
       }
     }
     for (const [i, f] of foam.entries()) {
-      const m = f.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false }), false);
-      m.receiveShadow = false; m.renderOrder = 2; add(m); foams.push({ m, i });
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false });
+      const grp = f.mesh(mat, false);
+      grp.traverse((o) => { o.receiveShadow = false; o.renderOrder = 2; });
+      add(grp); foams.push({ m: { material: mat }, i });
     }
   }
 
@@ -1123,7 +1125,7 @@ export function buildLandmarks(scene, W) {
   }
 
   scene.add(M.mesh());
-  const bulbMats = bulbs.map((b) => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); add(new THREE.Mesh(b.geometry(), m)); return m; });
+  const bulbMats = bulbs.map((b) => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); add(b.mesh(m, false)); return m; });
 
   return {
     pen: LM.pen,
