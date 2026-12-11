@@ -137,6 +137,60 @@ export function makeBoat(kind, colour = '#ffffff', seed = 0.5) {
     for (const sx of [-1.7, 1.7]) M.cyl(0.04, 0.04, 1.0, '#d9dde2', sx, 3.4, -3, 4);   // rails on the top deck
     M.rod([-1.7, 4.4, -3], [1.7, 4.4, -3], 0.03, '#d9dde2');
     M.add(U_TOR(), '#ff7a2e', 1.95, 2.2, 3.5, [0, PI / 2, 0], [0.35, 0.35, 0.35]);    // life ring
+  } else if (kind === 'cargo') {
+    // a coaster in for repair or loading: bridge aft, containers forward, deck cranes
+    const L = 40 + seed * 14, W = 8, top = 3.2, bot = -2.6;
+    M.add(hullGeo(L, W, top, bot, 0.2), colour);
+    M.add(hullGeo(L * 1.003, W * 1.006, 0.1, bot - 0.01, 0.2), '#a8322e');             // red antifouling below the line
+    M.add(hullGeo(L * 1.002, W * 1.004, top + 0.02, top - 0.3, 0.2), '#f4f1e8');       // white sheer strip
+    M.add(hullGeo(L * 0.97, W * 0.95, top + 0.08, top, 0.2), '#6f7a72');               // deck
+    M.box(W - 0.6, 0.8, 3, colour, 0, top, L / 2 - L * 0.12);                         // raised forecastle
+    // the bridge block, aft, with rows of windows and wings
+    const bz = -L / 2 + 5;
+    M.box(W - 1.2, 7.5, 6, '#f3f1ea', 0, top, bz);
+    for (let f = 0; f < 3; f++) for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) M.box(0.05, 0.6, 0.9, '#26323d', sx * (W / 2 - 0.58), top + 1.2 + f * 2.2, bz - 1.8 + k * 1.8);
+    for (let k = 0; k < 4; k++) M.box(1.1, 0.7, 0.05, '#26323d', -2.4 + k * 1.6, top + 6.2, bz + 3.03);
+    M.box(W + 1.2, 0.25, 1.4, '#f3f1ea', 0, top + 6.0, bz + 2.4);                       // bridge wings
+    M.box(W - 1, 0.3, 6.4, '#d9d4c8', 0, top + 7.5, bz);
+    M.cyl(0.9, 1.1, 3.4, '#f3f1ea', 0, top + 7.8, bz - 1.6, 10);                         // funnel
+    M.cyl(0.92, 0.92, 0.7, '#d64545', 0, top + 10.2, bz - 1.6, 10);
+    M.cyl(0.93, 0.93, 0.3, '#1a1a1e', 0, top + 10.9, bz - 1.6, 10);
+    M.cyl(0.06, 0.06, 4, '#d9dde2', 0, top + 7.8, bz + 1.4, 4);                          // radar mast
+    M.box(1.6, 0.12, 0.25, '#d9dde2', 0, top + 11, bz + 1.4);
+    // hatch covers and containers stacked on them
+    const CC = ['#c0392b', '#2f7fd6', '#16a37f', '#f0a21c', '#7a5ec9', '#e8e2d4'];
+    for (let z = bz + 5; z < L / 2 - L * 0.16; z += 6.6) {
+      M.box(W - 1.6, 0.6, 6.2, '#3f5a4a', 0, top, z);
+      const tiers = 1 + Math.floor(((z * 7.3 + seed * 13) % 3 + 3) % 3);
+      for (let t = 0; t < tiers; t++) for (let c = 0; c < 3; c++) {
+        const col = CC[Math.abs(Math.floor(z * 3 + c * 5 + t * 7 + seed * 11)) % CC.length];
+        M.box(2.1, 2.3, 6, col, -2.2 + c * 2.2, top + 0.6 + t * 2.35, z);
+        for (const k of [-2, 0, 2]) M.box(2.14, 2.0, 0.08, '#' + new THREE.Color(col).multiplyScalar(0.78).getHexString(), -2.2 + c * 2.2, top + 0.75 + t * 2.35, z + k);   // ribs
+      }
+    }
+    // a deck crane between the hatches
+    M.cyl(0.5, 0.6, 5, '#f0c22c', W / 2 - 1.2, top, 0, 8);
+    M.rod([W / 2 - 1.2, top + 4.6, 0], [W / 2 - 4, top + 9, L * 0.2], 0.25, '#f0c22c');
+    M.rod([W / 2 - 4, top + 9, L * 0.2], [W / 2 - 4, top + 3.5, L * 0.2], 0.03, '#333333');
+    // mooring bits and a name band at the bow
+    for (const z of [L / 2 - 4, -L / 2 + 2]) for (const sx of [-1, 1]) M.cyl(0.25, 0.25, 0.6, '#1a1a1e', sx * (W / 2 - 0.8), top, z, 6);
+    M.box(0.06, 0.5, 4, '#f4f1e8', W / 2 - 0.02 - 0.3, top - 1.1, L / 2 - 8);
+    M.box(0.06, 0.5, 4, '#f4f1e8', -W / 2 + 0.02 + 0.3, top - 1.1, L / 2 - 8);
+  } else if (kind === 'tug') {
+    const L = 13, W = 5, top = 1.6;
+    M.add(hullGeo(L, W, top, -1.4, 0.32), colour);
+    M.add(hullGeo(L * 1.01, W * 1.02, 0.1, -1.41, 0.32), '#a8322e');
+    M.add(hullGeo(L * 0.96, W * 0.94, top + 0.06, top - 0.02, 0.32), '#5a6058');
+    // fat black fender all round and tyres at the bow
+    M.add(hullGeo(L * 1.03, W * 1.06, top - 0.1, top - 0.6, 0.32), '#1a1a1e');
+    for (let k = 0; k < 4; k++) M.add(U_TOR(), '#1a1a1e', -0.9 + k * 0.6, top - 0.6, L / 2 + 0.1, null, [0.3, 0.3, 0.3]);
+    M.box(3.6, 2.4, 4.4, '#f3f1ea', 0, top, 0.6);
+    M.box(3.2, 1.4, 2.4, '#f3f1ea', 0, top + 2.4, 1.4);
+    for (const sx of [-1, 1]) M.box(0.05, 0.6, 1.8, '#26323d', sx * 1.62, top + 2.9, 1.4);
+    M.box(2.8, 0.6, 0.05, '#26323d', 0, top + 2.9, 2.62);
+    M.cyl(0.4, 0.45, 2, colour === '#1a1a1e' ? '#d64545' : '#1a1a1e', 0, top + 2.4, -1.4, 8);
+    M.cyl(0.06, 0.06, 2.4, '#d9dde2', 0, top + 3.8, 1.4, 4);
+    M.cyl(0.35, 0.4, 0.6, '#333333', 0, top, -4, 8);                                     // towing hook
   }
   return M;
 }

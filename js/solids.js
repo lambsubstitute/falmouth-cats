@@ -11,6 +11,8 @@ export const LM = {
   gallery: { x: -226, z: -148, w: 10, d: 7, rot: 0.9 },
   hotel: { x: 45, z: 35, w: 28, d: 9, rot: 0.38 },
   keep: { x: 229, z: 90 },
+  // the castle's Christmas tree, in the courtyard in front of the keep
+  castleTree: { x: 241, z: 103 },
   castleWall: { x: 229, z: 92, rx: 31, rz: 24 },
   dennis: { x: 321, z: 165 },
   pavilion: { x: -82, z: 104, w: 14, d: 6, rot: 0.3 },
@@ -64,7 +66,7 @@ export function solids() {
     { circle: [LM.tree.x, LM.tree.z, 1.6] }, r(LM.gallery),
     r(LM.hotel), { circle: [LM.keep.x, LM.keep.z, 10.5] }, { circle: [LM.dennis.x, LM.dennis.z, 3.6] },
     r(LM.pavilion), { circle: [LM.bandstand.x, LM.bandstand.z, 3.4] }, r(LM.cafe), r(LM.swanCafe),
-    r(LM.church), ...LM.huts.map((h) => ({ ...r(h), h: 3 })), { circle: [LM.shelter.x, LM.shelter.z, LM.shelter.r], h: 4 },
+    r(LM.church), ...LM.huts.map((h) => ({ ...r(h), h: 3 })), { circle: [LM.shelter.x, LM.shelter.z, LM.shelter.r], h: 4 }, { circle: [LM.castleTree.x, LM.castleTree.z, 1.3], h: 5 },
     { circle: [LM.kiosks.x, LM.kiosks.z, 1.3], h: 4 }, r(LM.gatehouse), r(LM.barracks),
     ...LM.beeches.map(([x, z]) => ({ circle: [x, z, 0.6] })),
   ];

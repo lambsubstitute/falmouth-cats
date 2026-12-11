@@ -11,6 +11,7 @@ import { rng, inPoly, along, pathLength } from './geom.js';
 import { makeBoat, wake } from './boats.js';
 
 const GRANITE = '#b4ad9f', GRANITE_D = '#9a9284', SLATE = '#535c68', WHITE = '#fbf8f0';
+const SHADES = ['#aaa395', '#bdb6a8', '#a59e90', '#b9b2a4'];   // weathered granite, a shade either side of the walls
 const GLASS = '#3c5f86';
 
 // A prism: an outline in (z, y) pushed along x, 1 long and centred, for odd roofs.
@@ -464,10 +465,66 @@ export function buildLandmarks(scene, W) {
       M.box(8.6, 1.2, 1.6, GRANITE, gx, yy + 4.2, gz, a + Math.PI / 2);
     }
     add(frame({ x: GATES[0][0] - 3, z: GATES[0][1] + 3.6, rot: -Math.PI / 2 }, gy(GATES[0][0], GATES[0][1]), sign('Pendennis Castle', { w: 4.5, h: 0.9, bg: '#3a4a2c' }), 0, 1.6, 0));
-    // Little Dennis, down on the point
+    // Little Dennis, down on the point: gun ports, a cannon, steps up from the rocks
     const d = LM.dennis, dy = gy(d.x, d.z) - 0.4;
     M.cyl(3.3, 3.6, 2.8, GRANITE_D, d.x, dy, d.z, 16);
     for (let i = 0; i < 16; i++) if (i % 2 && i !== 7) { const a = i / 16 * 6.283; M.box(1.0, 0.7, 0.7, GRANITE_D, d.x + Math.cos(a) * 3.1, dy + 2.8, d.z + Math.sin(a) * 3.1, -a); }
+    M.cyl(3.65, 3.65, 0.2, GRANITE, d.x, dy + 1.2, d.z, 16);
+    for (let i = 0; i < 5; i++) { const a = 3.6 + i * 0.6; M.box(0.9, 0.6, 0.2, '#3d3833', d.x + Math.cos(a) * 3.45, dy + 1.7, d.z + Math.sin(a) * 3.45, Math.PI / 2 - a); }
+    M.add(new THREE.CylinderGeometry(0.2, 0.26, 2, 10).rotateX(Math.PI / 2).toNonIndexed(), '#2d2f36', d.x + Math.cos(4.8) * 2.4, dy + 3.1, d.z + Math.sin(4.8) * 2.4, [0, Math.PI / 2 - 4.8, 0]);
+    for (let i = 0; i < 6; i++) { const a = 0.4; M.box(1.4, 0.3, 0.6, GRANITE, d.x + Math.cos(a) * (3.9 + i * 0.6), dy + 2.5 - i * 0.4, d.z + Math.sin(a) * (3.9 + i * 0.6), Math.PI / 2 - a); }
+    pole(d.x, d.z, dy + 2.8, 3, 'piran');
+    // weathered granite: patches of darker and paler stone on the keep, platform and walls
+    {
+      const R2 = rng(303), ST = SHADES;
+      for (let i = 0; i < 140; i++) {
+        const a = R2() * 6.283, hh = 0.4 + R2() * 8.6;
+        M.box(0.7 + R2() * 0.5, 0.34, 0.04, ST[i % 4], x + Math.cos(a) * 6.61, y + hh, z + Math.sin(a) * 6.62, Math.PI / 2 - a);
+      }
+      for (let i = 0; i < 80; i++) {
+        const a = R2() * 6.283, hh = 0.3 + R2() * 2.8;
+        M.box(0.8 + R2() * 0.5, 0.34, 0.04, ST[i % 4], x + Math.cos(a) * 10.41, y + hh, z + Math.sin(a) * 10.4, Math.PI / 2 - a);
+      }
+      for (const sp of castleWallPieces()) {
+        const yy = gy(sp.x, sp.z) - 0.6, c = Math.cos(sp.rot), sn = Math.sin(sp.rot);
+        for (let i = 0; i < Math.round(sp.len / 2.5); i++) for (const side of [-1, 1]) {
+          const t = (R2() - 0.5) * (sp.len - 1), hh = 0.6 + R2() * 2.8;
+          M.box(0.04, 0.34, 0.7 + R2() * 0.5, ST[(i + side + 4) % 4], sp.x + sn * t + c * 1.03 * side, yy + hh, sp.z + c * t - sn * 1.03 * side, sp.rot);
+        }
+      }
+    }
+    // Tudor windows high on the keep: stone frames with a mullion
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * 6.283 + 0.2;
+      if (Math.abs(((a - Math.PI / 2) + 6.283) % 6.283) < 0.5) continue;           // not over the door
+      const wx = x + Math.cos(a) * 6.6, wz = z + Math.sin(a) * 6.6, ry = Math.PI / 2 - a;
+      M.box(1.6, 1.3, 0.16, '#cfc8b8', wx, y + 7.2, wz, ry);
+      M.box(1.3, 1.0, 0.2, '#2b3440', wx, y + 7.35, wz, ry);
+      M.box(0.12, 1.0, 0.24, '#cfc8b8', wx, y + 7.35, wz, ry);
+    }
+    // Christmas at the castle: a wreath on the keep door, lanterns at the gate,
+    // bulbs along the gatehouse battlements and a big tree in the courtyard
+    M.add(U.torus(0.3), '#2f6b3a', x, y + 5.7, z + 6.7, null, [0.55, 0.55, 0.55]);
+    for (const sx of [-0.18, 0.18]) M.sph(0.12, '#d6283c', x + sx, y + 5.2, z + 6.8, 1.2, 0.7, 0.5, 6, 4);
+    {
+      const gh = LM.gatehouse, yy = gy(gh.x, gh.z) - 0.3, fx = gh.x - gh.w / 2 - 0.25;
+      for (const dz of [-1.8, 1.8]) { M.box(0.3, 0.5, 0.3, '#1a1a1e', fx, yy + 2.6, gh.z + dz); M.box(0.24, 0.36, 0.24, '#fff1b8', fx, yy + 2.67, gh.z + dz); }
+      lit(0, 0, 0, 0);
+      string([fx, yy + 7.9, gh.z - gh.d / 2], [fx, yy + 7.9, gh.z + gh.d / 2], 8, 0.3);
+      string([fx, yy + 7.9, gh.z + gh.d / 2], [gh.x + gh.w / 2, yy + 7.9, gh.z + gh.d / 2], 6, 0.3);
+      unlit();
+    }
+    {
+      const t = LM.castleTree, ty = gy(t.x, t.z);
+      M.cyl(0.25, 0.3, 1.2, '#5a4030', t.x, ty, t.z, 8);
+      M.cyl(0.9, 1.0, 0.8, '#c0392b', t.x, ty - 0.2, t.z, 10);                    // tub
+      for (let k = 0; k < 4; k++) M.cone(2.6 - k * 0.55, 2.4, '#2f6b3a', t.x, ty + 1.2 + k * 1.5, t.z, 10);
+      lit(t.x, ty, t.z, 0);
+      for (let i = 0; i < 46; i++) { const f = i / 46, a = f * 6.283 * 5, r = 2.5 * (1 - f) + 0.25; bulb(Math.cos(a) * r, 1.6 + f * 6.6, Math.sin(a) * r, 0.14); }
+      unlit();
+      M.sph(0.35, '#ffd23f', t.x, ty + 8.8, t.z, 1, 1, 0.45, 6, 4);
+      for (let i = 0; i < 4; i++) M.box(0.6, 0.5, 0.6, ['#e8436f', '#3fa7e0', '#ffd23f', '#16a37f'][i], t.x + Math.cos(i * 1.6) * 1.6, ty, t.z + Math.sin(i * 1.6) * 1.6, i);
+    }
   }
 
   // ---------- Princess Pavilion and the bandstand ----------
@@ -862,48 +919,114 @@ export function buildLandmarks(scene, W) {
       if (g.type[k] !== T.SEA && g.dSea[k] > 8) landSpots.push([x, z]);
       if (g.type[k] === T.SEA && g.dLand[k] > 9 && g.dLand[k] < 30) seaSpots.push([x, z]);
     }
-    // sheds and stacks of containers
+    const dS = (x, z) => { const k = g.idx(x, z); return k < 0 ? 0 : g.dSea[k]; };
+    const toSea = (x, z) => Math.atan2(-(dS(x + 2, z) - dS(x - 2, z)), -(dS(x, z + 2) - dS(x, z - 2)));
+    // quay edges: a yellow safety line, bollards, and tyre fenders hanging over the side
+    for (let x = 14; x < 237; x += 2) for (let z = -259; z < -17; z += 2) {
+      if (!inside(x, z) || g.typeAt(x, z) === T.SEA || dS(x, z) > 2.2) continue;
+      const ry = toSea(x, z), ux = Math.sin(ry), uz = Math.cos(ry), y = gy(x, z);
+      M.box(0.3, 0.04, 2.1, '#f2c230', x - ux * 0.8, y, z - uz * 0.8, ry + Math.PI / 2);
+      const hsh = (Math.round(x) * 7 + Math.round(z) * 13) % 9;
+      if (hsh === 0) { M.cyl(0.22, 0.28, 0.55, '#1a1a1e', x - ux * 1.4, y, z - uz * 1.4, 8); M.cyl(0.3, 0.3, 0.1, '#1a1a1e', x - ux * 1.4, y + 0.55, z - uz * 1.4, 8); }
+      if (hsh === 4) M.add(U.torus(0.35), '#1a1a1e', x, y - 0.5, z, [0, ry + Math.PI / 2, 0], [0.45, 0.45, 0.45]);
+    }
+    // sheds (ribbed cladding, roller doors, a number) and tidy stacks of containers
+    const CC = ['#c0392b', '#2f7fd6', '#16a37f', '#f0a21c', '#7a5ec9', '#e8e2d4'];
+    let shedNo = 1;
     for (let i = 0; i < landSpots.length; i += 4) {
       const [x, z] = landSpots[i], y = gy(x, z) - 0.2;
-      if (i % 8 === 0) { M.box(14, 7, 9, '#c9d2d8', x, y, z); M.add(new THREE.CylinderGeometry(4.6, 4.6, 14, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).toNonIndexed(), '#8fa3b5', x, y + 7, z, [0, Math.PI / 2, 0], [1, 0.45, 1]); }
-      else for (let n = 0; n < 6; n++) M.box(6, 2.5, 2.4, ['#c0392b', '#2f7fd6', '#16a37f', '#f0a21c', '#7a5ec9'][(i + n) % 5], x + (n % 3) * 0.2, y + Math.floor(n / 3) * 2.5, z + (n % 3) * 2.6 - 2.6);
+      if (i % 8 === 0) {
+        M.box(14, 7, 9, '#c9d2d8', x, y, z);
+        for (let k = -6.5; k <= 6.5; k += 1) for (const sz of [-1, 1]) M.box(0.12, 7, 0.1, '#aeb9c2', x + k, y, z + sz * 4.52);
+        M.add(new THREE.CylinderGeometry(4.6, 4.6, 14, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).toNonIndexed(), '#8fa3b5', x, y + 7, z, [0, Math.PI / 2, 0], [1, 0.45, 1]);
+        for (const sx of [-1, 1]) {
+          M.box(0.1, 5, 4.5, '#6f7d88', x + sx * 7.02, y, z);
+          for (let h = 0.4; h < 5; h += 0.5) M.box(0.12, 0.05, 4.5, '#5d6a74', x + sx * 7.05, y + h, z);
+          M.box(0.1, 0.6, 2.6, '#f2c230', x + sx * 7.04, y + 5.6, z);
+        }
+        add(frame({ x, z, rot: Math.PI / 2 }, y, sign(String(shedNo++), { w: 1.2, h: 1.2, bg: '#24496b', font: 90 }), 0, 6.2, 7.1));
+      } else {
+        for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+          const tiers = 1 + ((i + r * 3 + c * 5) % 3);
+          for (let t = 0; t < tiers; t++) {
+            const col = CC[(i + r * 2 + c * 3 + t) % CC.length], cx = x - 3.3 + c * 2.2, cz = z - 3.2 + r * 6.4;
+            M.box(2.1, 2.4, 6, col, cx, y + t * 2.45, cz);
+            const dark = '#' + new THREE.Color(col).multiplyScalar(0.78).getHexString();
+            for (const k of [-2, 0, 2]) M.box(2.14, 2.1, 0.08, dark, cx, y + t * 2.45 + 0.15, cz + k);
+            M.box(2.0, 2.1, 0.08, dark, cx, y + t * 2.45 + 0.15, cz + 3.0);
+          }
+        }
+      }
     }
-    // cranes along the waterside
-    // lattice luffing cranes, grey and red as in the photos
+    // cranes along the waterside, jibs out over the water, strung with Christmas lights
     const crane = (x, z, a, c) => {
       const y = gy(x, z);
-      M.push(x, y, z, a);
+      lit(x, y, z, a);
       for (const [px, pz] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) M.box(0.45, 9, 0.45, c, px, 0, pz);
       for (const hh of [3, 6, 9]) { M.box(4.9, 0.3, 0.3, c, 0, hh, -2.2); M.box(4.9, 0.3, 0.3, c, 0, hh, 2.2); M.box(0.3, 0.3, 4.9, c, -2.2, hh, 0); M.box(0.3, 0.3, 4.9, c, 2.2, hh, 0); }
+      for (const [px, pz] of [[-2.2, -2.2], [2.2, 2.2]]) M.box(0.6, 0.5, 1.4, '#3a3d44', px, 0, pz);   // bogies on the rail
       M.box(3.4, 1, 3.4, '#5d6670', 0, 9.2, 0);
       M.box(2.6, 2.6, 3, '#e9e4da', 0, 10.2, -1.6);                      // cab
+      M.box(2.2, 0.9, 0.05, '#26323d', 0, 11.4, -0.08);
+      M.box(2.8, 1.6, 1.8, '#5d6670', 0, 10.2, -3.8);                    // counterweight
       M.box(1.2, 4, 1.2, c, 0, 10.2, 1);                                 // A-frame post
-      // the jib: two lattice chords rising at a slope, with zigzag braces
       const L = 26, ang = 0.85, top = [0, 11 + Math.sin(ang) * L, 1 + Math.cos(ang) * L];
       for (const sx of [-0.6, 0.6]) M.rod([sx, 11, 1], [sx * 0.3, top[1], top[2]], 0.16, c);
       for (let i = 0; i < 12; i++) {
         const t0 = i / 12, t1 = (i + 1) / 12, sx = i % 2 ? 0.6 : -0.6;
         M.rod([sx * (1 - 0.7 * t0), 11 + Math.sin(ang) * L * t0, 1 + Math.cos(ang) * L * t0], [-sx * (1 - 0.7 * t1), 11 + Math.sin(ang) * L * t1, 1 + Math.cos(ang) * L * t1], 0.07, c);
       }
+      for (let i = 0; i <= 16; i++) { const t = i / 16; bulb(0, 11.3 + Math.sin(ang) * L * t, 1 + Math.cos(ang) * L * t, 0.16); }
       M.rod([0, 14.2, 1], top, 0.04, '#333');
       M.rod(top, [0, top[1] - 12, top[2]], 0.04, '#333');
       M.box(0.8, 0.8, 0.8, '#d6a21e', 0, top[1] - 12.8, top[2]);          // hook block
-      M.pop();
+      bulb(0, top[1] + 0.3, top[2], 0.3);                                  // a star on the tip
+      unlit();
     };
     const waterside = landSpots.filter(([x, z]) => g.dSea[g.idx(x, z)] < 16);
     for (let i = 0; i < waterside.length && i < 40; i += 6) {
       const [x, z] = waterside[i];
-      crane(x, z, R() * 6.28, i % 12 ? '#a7aeb5' : '#c0392b');
+      crane(x, z, toSea(x, z) + (R() - 0.5) * 0.5, i % 12 ? '#a7aeb5' : '#c0392b');
     }
-    // ships at the quays
-    for (let i = 0; i < seaSpots.length && i < 60; i += 9) {
-      const [x, z] = seaSpots[i];
-      const sh = new Merger(), L = 34 + R() * 18, hull = ['#2b3a55', '#8a2f2f', '#1f5d4a', '#3a3a46'][i % 4];
-      sh.box(7.5, 4, L, hull, 0, -2, 0); sh.box(7.6, 0.5, L, '#c0392b', 0, -2.2, 0); sh.cone(3.75, 6, hull, 0, -2, L / 2 + 0.01, 4);
-      sh.box(6.5, 6, 6, '#f3f1ea', 0, 2, -L / 2 + 5); sh.box(7, 0.6, 7, '#f3f1ea', 0, 8, -L / 2 + 5); sh.cyl(1, 1.2, 3.5, '#d64545', 0, 8.6, -L / 2 + 4, 10);
-      for (let n = 0; n < 3; n++) sh.box(6, 2.5, 5, ['#c0392b', '#2f7fd6', '#f0a21c'][n], 0, 2, -L / 2 + 13 + n * 6);
-      const m = sh.mesh(); m.position.set(x, WATER_Y, z); m.rotation.y = R() * 6.28; add(m);
-      bobbers.push({ m, a: R() * 6, y: WATER_Y, k: 0.25 });
+    // floodlight masts
+    for (let i = 2; i < landSpots.length; i += 7) {
+      const [x, z] = landSpots[i], y = gy(x, z), fx = x + 5, fz = z + 5;
+      if (g.typeAt(fx, fz) === T.SEA) continue;
+      M.cyl(0.18, 0.25, 14, '#8a9096', fx, y, fz, 6);
+      M.box(2.4, 0.6, 0.6, '#5d6670', fx, y + 14, fz);
+      for (const sx of [-0.8, 0, 0.8]) M.box(0.6, 0.4, 0.1, '#fff6c8', fx + sx, y + 14.05, fz + 0.31);
+    }
+    // ships alongside the quays, lying along the quay edge, and tugs nearby
+    const berths = [];
+    const fits = (x, z, ry, L, W) => {
+      const c = Math.cos(ry), sn = Math.sin(ry);
+      for (let t = -L / 2; t <= L / 2; t += 3) for (const w of [-W / 2, 0, W / 2]) {
+        const px = x + sn * t + c * w, pz = z + c * t - sn * w, k = g.idx(px, pz);
+        if (k < 0 || g.type[k] !== T.SEA || g.dLand[k] < 1.2) return false;
+      }
+      return !berths.some((b) => Math.hypot(b.x - x, b.z - z) < (b.L + L) / 2 + 3);
+    };
+    const quaySea = [];
+    for (let x = 14; x < 237; x += 3) for (let z = -259; z < -17; z += 3) { const k = g.idx(x, z); if (k >= 0 && inside(x, z) && g.type[k] === T.SEA && g.dLand[k] > 5 && g.dLand[k] < 7) quaySea.push([x, z]); }
+    for (let n = 0, t = 0; t < 400 && n < 6; t++) {
+      const [x, z] = quaySea[Math.floor(R() * quaySea.length)];
+      const k = g.idx(x, z), gx = g.dLand[g.idx(x + 2, z)] - g.dLand[g.idx(x - 2, z)], gz = g.dLand[g.idx(x, z + 2)] - g.dLand[g.idx(x, z - 2)];
+      const ry = Math.atan2(gx, gz) + Math.PI / 2 + (R() < 0.5 ? Math.PI : 0), seed = R(), L = 40 + seed * 14;
+      if (!fits(x, z, ry, L, 8)) continue;
+      berths.push({ x, z, ry, L });
+      const m = makeBoat('cargo', ['#2b3a55', '#8a2f2f', '#1f5d4a', '#3a3a46', '#1f3f66'][n % 5], seed).mesh();
+      m.position.set(x, WATER_Y, z); m.rotation.y = ry; add(m);
+      bobbers.push({ m, a: R() * 6, y: WATER_Y, k: 0.08 });
+      n++;
+    }
+    for (let n = 0, t = 0; t < 300 && n < 4; t++) {
+      const [x, z] = seaSpots[Math.floor(R() * seaSpots.length)], ry = R() * 6.28;
+      if (!fits(x, z, ry, 13, 5)) continue;
+      berths.push({ x, z, ry, L: 13 });
+      const m = makeBoat('tug', n % 2 ? '#1a1a1e' : '#d64545').mesh();
+      m.position.set(x, WATER_Y, z); m.rotation.y = ry; add(m);
+      bobbers.push({ m, a: R() * 6, y: WATER_Y, k: 0.3 });
+      n++;
     }
   }
 

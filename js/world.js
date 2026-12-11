@@ -4,15 +4,15 @@ import * as THREE from 'three';
 import { mat, canvasTex, texMat } from './kit.js';
 import { Merger, VC, U } from './merge.js';
 import { T, RES, WATER_Y, PIER_Y } from './terrain.js';
-import { along, pathLength, rng } from './geom.js';
-import { PATHS, LIGHT_STREETS, SHOP_STREETS } from './sights.js';
+import { along, pathLength, rng, inPoly } from './geom.js';
+import { PATHS, LIGHT_STREETS, SHOP_STREETS, DOCKS } from './sights.js';
 import { buildLandmarks } from './landmarks.js';
 import { SHOP_NAMES, SEAFRONT } from './town.js';
 import { dark } from './figure.js';
 import { makeBoat } from './boats.js';
 
 const C = {
-  grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', quay: '#bdb5a8',
+  grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', concrete: '#b9b7ae', quay: '#bdb5a8',
   seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#a8a398', path: '#e6d3a3', line: '#f4f1e8', kerb: '#a19c92', yellow: '#f2c230',
 };
 // Flat strips on the ground (pavements, paths, tarmac, road lines, pier decks).
@@ -119,6 +119,7 @@ export function buildWorld(scene, W) {
       } else if (t === T.PARK) c.copy(cols.park);
       else if (t === T.PIER) c.copy(cols.quay);
       else if (t === T.POND) c.copy(cols.seabed);
+      else if (inPoly(g.cx(gi), g.cz(gj), DOCKS) && g.dSea[k] < 70) c.copy(cols.concrete);
       else c.copy(cols.grass);
       if (steep > 0.6 && t !== T.PIER) c.lerp(cols.rock, Math.min(1, (steep - 0.6) * 1.2));
       // a little variety so big lawns don't look flat
