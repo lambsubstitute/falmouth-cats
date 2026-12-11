@@ -12,7 +12,7 @@ import { dark } from './figure.js';
 import { makeBoat } from './boats.js';
 
 const C = {
-  grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', concrete: '#b9b7ae', quay: '#bdb5a8',
+  grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', concrete: '#b9b7ae', paving: '#d6cdbb', quay: '#bdb5a8',
   seabed: '#c9b27a', deep: '#3f7fa6', pave: '#dcd5c8', tarmac: '#60656e', cobble: '#a8a398', path: '#e6d3a3', line: '#f4f1e8', kerb: '#a19c92', yellow: '#f2c230',
 };
 // Flat strips on the ground (pavements, paths, tarmac, road lines, pier decks).
@@ -104,6 +104,18 @@ export function buildWorld(scene, W) {
     const pos = new Float32Array(nx * nz * 3), colr = new Float32Array(nx * nz * 3);
     const c = new THREE.Color(), tmp = new THREE.Color();
     const cols = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, new THREE.Color(v)]));
+    // the town centre is paved: either side of the shopping streets, and the Moor
+    const paved = new Uint8Array(nx * nz), sp = step * RES, x0 = g.cx(0), z0 = g.cz(0);
+    const pave = (x, z, r) => {
+      for (let j = Math.max(0, Math.floor((z - r - z0) / sp)); j <= Math.min(nz - 1, Math.ceil((z + r - z0) / sp)); j++)
+        for (let i = Math.max(0, Math.floor((x - r - x0) / sp)); i <= Math.min(nx - 1, Math.ceil((x + r - x0) / sp)); i++)
+          if ((x0 + i * sp - x) ** 2 + (z0 + j * sp - z) ** 2 < r * r) paved[j * nx + i] = 1;
+    };
+    for (const r of MAP.roads) if (SHOP_STREETS.has(r.name)) {
+      const pts = r.n.map((i) => MAP.nodes[i]), L = pathLength(pts);
+      for (let s2 = 0; s2 <= L; s2 += 1.5) { const a = along(pts, s2); pave(a.x, a.z, r.w / 2 + 7); }
+    }
+    pave(-213, -160, 24);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const gi = i * step, gj = j * step, k = gj * g.W + gi, v = j * nx + i;
       const y = g.h[k];
@@ -120,6 +132,7 @@ export function buildWorld(scene, W) {
       else if (t === T.PIER) c.copy(cols.quay);
       else if (t === T.POND) c.copy(cols.seabed);
       else if (inPoly(g.cx(gi), g.cz(gj), DOCKS) && g.dSea[k] < 70) c.copy(cols.concrete);
+      else if (paved[v] && t !== T.SEA) c.copy(cols.paving).offsetHSL(0, 0, ((i + j) % 2) * 0.02);
       else c.copy(cols.grass);
       if (steep > 0.6 && t !== T.PIER) c.lerp(cols.rock, Math.min(1, (steep - 0.6) * 1.2));
       // a little variety so big lawns don't look flat
@@ -467,6 +480,88 @@ function streetThings(F, g, r, pts, cobbled, marks, R) {
 // M gets the building, seen from afar; D gets the small things, drawn only up close.
 const FLOWERS = ['#e0405a', '#ff8fb1', '#ffd23f', '#f6f2ea', '#b05fd0', '#ff7a3c'];
 const geoCache = {};
+// Christmas and trade touches on a shopfront (its own frame, front at +z = z):
+// a hanging bracket sign, a garland with lights along the fascia, snow sprayed in
+// the window corners, and something out on the pavement that says what it sells.
+function shopExtras(D, h, w, z, R) {
+  const name = SHOP_NAMES[h.sign], gx = w / 2 - 0.35;
+  // bracket sign sticking out from the wall
+  D.box(0.06, 0.06, 1.0, '#1e1e24', gx, 3.55, z + 0.5);
+  D.box(0.04, 0.5, 0.04, '#1e1e24', gx, 3.1, z + 0.12);
+  D.rod([gx, 3.15, z + 0.1], [gx, 3.55, z + 0.6], 0.02, '#1e1e24');
+  D.box(0.06, 0.6, 0.7, '#f4f1e8', gx, 2.85, z + 0.62);
+  D.box(0.08, 0.5, 0.6, h.shop, gx, 2.9, z + 0.62);
+  // garland along the bottom of the fascia, with coloured lights
+  for (let k = 0; k <= 10; k++) {
+    const x = -w / 2 + 0.3 + k * (w - 0.6) / 10, sag = Math.sin((k % 5) / 5 * Math.PI) * 0.12;
+    D.sph(0.11, '#2e6b3a', x, 2.45 - sag, z + 0.24, 1.3, 0.8, 0.8, 6, 4);
+    D.sph(0.05, ['#ff3b4f', '#ffd23f', '#3fd2ff', '#ffffff'][k % 4], x, 2.36 - sag, z + 0.32, 1, 1, 1, 5, 3);
+  }
+  // snow sprayed in the lower corners of the window
+  for (const [cx, sx] of [[-0.4 - (w - 1.8) / 2, 1], [-0.4 + (w - 1.8) / 2, -1]]) for (let k = 0; k < 4; k++) D.sph(0.1 + k * 0.03, '#ffffff', cx + sx * (0.08 + k * 0.13), 0.55 + (3 - k) * 0.03, z + 0.13, 1.3, 0.7, 0.3, 6, 3);
+  // and out on the pavement
+  const px = -w / 2 + 1.0, pz = z + 0.75;
+  const FL = ['#ff3b4f', '#ffd23f', '#ff8fd0', '#ffffff', '#8a5ad6'];
+  switch (name) {
+    case 'Florist':
+      for (let k = 0; k < 3; k++) { D.cyl(0.18, 0.15, 0.4, '#5f7d8a', px + k * 0.45, 0, pz, 8); for (let f = 0; f < 6; f++) D.sph(0.08, FL[(k + f) % 5], px + k * 0.45 + Math.cos(f) * 0.1, 0.55 + (f % 2) * 0.1, pz + Math.sin(f) * 0.1, 1, 1, 1, 5, 3); }
+      for (let k = 0; k < 2; k++) D.cone(0.3, 1.1, '#2f6b3a', px + 1.6 + k * 0.6, 0, pz, 7);       // little Christmas trees for sale
+      break;
+    case 'Books':
+      D.box(1.2, 0.7, 0.5, '#7a5536', px + 0.4, 0, pz);
+      for (let k = 0; k < 9; k++) D.box(0.1, 0.32, 0.36, ['#c0392b', '#2f7fd6', '#16a37f', '#f0a21c', '#7a5ec9'][k % 5], px - 0.1 + k * 0.12, 0.7, pz);
+      break;
+    case 'Surf Shop':
+      for (let k = 0; k < 3; k++) D.add(U.sph(10, 6), ['#ff6f3c', '#3fd2ff', '#ffe14d'][k], px + k * 0.55, 1.0, z + 0.25, [-0.15, 0, 0], [0.25, 1.0, 0.05]);
+      break;
+    case 'Bike Hire':
+      for (let k = 0; k < 2; k++) {
+        const bx = px + k * 0.9, c = k ? '#2f7fd6' : '#d64545';
+        for (const wz of [-0.45, 0.45]) D.add(U.torus(0.12), '#1e1e24', bx, 0.32, pz + wz, [0, Math.PI / 2, 0], [0.3, 0.3, 0.3]);
+        D.rod([bx, 0.32, pz - 0.45], [bx, 0.75, pz + 0.1], 0.03, c); D.rod([bx, 0.75, pz + 0.1], [bx, 0.32, pz + 0.45], 0.03, c);
+        D.rod([bx, 0.75, pz + 0.1], [bx, 0.95, pz + 0.35], 0.03, c); D.box(0.4, 0.04, 0.04, '#1e1e24', bx, 0.95, pz + 0.35);
+      }
+      break;
+    case 'Ice Cream':
+      D.cyl(0.04, 0.04, 0.8, '#1e1e24', px, 0, pz, 5);
+      D.add(U.cone(8), '#d9a35e', px, 1.4, pz, [Math.PI, 0, 0], [0.22, 0.6, 0.22]);
+      D.sph(0.26, '#ff8fd0', px, 1.48, pz); D.sph(0.2, '#fff4d6', px, 1.7, pz);
+      break;
+    case 'Café':
+      for (let k = 0; k < 2; k++) {
+        const tx = px + k * 1.6;
+        D.cyl(0.04, 0.06, 0.7, '#1e1e24', tx, 0, pz + 0.2, 5); D.cyl(0.35, 0.35, 0.04, '#f4f1e8', tx, 0.7, pz + 0.2, 10);
+        D.cyl(0.05, 0.05, 0.1, '#ffffff', tx + 0.1, 0.74, pz + 0.2, 6);
+        for (const sx of [-0.5, 0.5]) { D.box(0.32, 0.04, 0.32, '#3a8a5a', tx + sx, 0.42, pz + 0.2); D.box(0.32, 0.4, 0.04, '#3a8a5a', tx + sx, 0.42, pz + 0.2 + Math.sign(sx) * 0); }
+      }
+      break;
+    case 'Toys':
+      // a teddy bear in the window
+      D.sph(0.16, '#a0703a', -0.4, 0.75, z + 0.18); D.sph(0.12, '#a0703a', -0.4, 1.0, z + 0.18);
+      for (const sx of [-1, 1]) D.sph(0.045, '#a0703a', -0.4 + sx * 0.09, 1.1, z + 0.18);
+      break;
+    case 'Sweets':
+      D.cyl(0.03, 0.03, 1.0, '#ffffff', px, 0, pz, 5);
+      D.cyl(0.3, 0.3, 0.06, '#ff8fd0', px, 1.0, pz, 12); D.cyl(0.18, 0.18, 0.07, '#ffffff', px, 1.0, pz, 12); D.cyl(0.08, 0.08, 0.08, '#3fd2ff', px, 1.0, pz, 10);
+      break;
+    case 'Chandlery':
+      D.add(U.torus(0.3), '#c9a46a', px, 0.12, pz, [Math.PI / 2, 0, 0], [0.3, 0.3, 0.3]);
+      D.box(0.08, 0.9, 0.08, '#2b2e33', px + 0.9, 0, pz); D.box(0.6, 0.08, 0.08, '#2b2e33', px + 0.9, 0.75, pz);
+      D.add(U.torus(0.15), '#2b2e33', px + 0.9, 0.12, pz, [0, 0, Math.PI / 2], [0.3, 0.3, 0.3]);
+      break;
+    case 'Gallery':
+      D.rod([px, 0, pz], [px + 0.1, 1.4, pz - 0.15], 0.03, '#a0703a'); D.rod([px + 0.6, 0, pz], [px + 0.5, 1.4, pz - 0.15], 0.03, '#a0703a');
+      D.box(0.7, 0.55, 0.04, '#f4f1e8', px + 0.3, 0.8, pz - 0.08); D.box(0.6, 0.2, 0.05, '#3fa7e0', px + 0.3, 0.85, pz - 0.07); D.box(0.6, 0.15, 0.05, '#f1dc9e', px + 0.3, 0.85, pz - 0.06);
+      break;
+    case 'Fish & Chips':
+      D.box(0.8, 0.35, 0.04, '#3fa7e0', gx, 2.25, z + 0.62); D.cone(0.15, 0.2, '#3fa7e0', gx, 2.3, z + 0.62 + 0.45, 3);
+      break;
+    default:
+      for (let k = 0; k < 2; k++) D.box(0.6, 0.35, 0.45, '#b0875c', px + k * 0.7, 0, pz);                       // crates of goods
+      for (let k = 0; k < 6; k++) D.sph(0.09, FL[(k + h.sign) % 5], px + (k % 3) * 0.2 + Math.floor(k / 3) * 0.7 - 0.2, 0.42, pz, 1, 1, 1, 5, 3);
+  }
+}
+
 const awningGeo = () => geoCache.awning || (geoCache.awning = new THREE.CylinderGeometry(1, 1, 1, 3, 1, false, 0, Math.PI / 2).rotateZ(Math.PI / 2).toNonIndexed());
 const wreathGeo = () => geoCache.wreath || (geoCache.wreath = new THREE.TorusGeometry(0.26, 0.08, 6, 12).toNonIndexed());
 const fanGeo = () => geoCache.fan || (geoCache.fan = new THREE.CylinderGeometry(1, 1, 1, 10, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).toNonIndexed());
@@ -534,7 +629,13 @@ function house(M, h, R, D) {
         // the window display: a shelf of goods in the shop's colours
         D.box(w - 1.9, 0.08, 0.3, '#e9e4da', -0.4, 0.5, z + 0.12);
         for (let k = 0; k < 6; k++) D.box(0.32, 0.22 + ((k * 7 + h.sign) % 3) * 0.12, 0.2, FLOWERS[(k + h.sign) % FLOWERS.length], -0.4 - (w - 2.4) / 2 + k * (w - 2.4) / 5, 0.58, z + 0.14);
-        if (h.awning) M.add(awningGeo(), R() < 0.5 ? '#ffffff' : '#f3e3a8', 0, 1.55, z + 0.1, [0, 0, 0], [w - 0.6, 0.9, 0.9]);
+        if (h.awning) {
+          // a striped awning in the shop's colour
+          M.add(awningGeo(), R() < 0.5 ? '#ffffff' : '#f3e3a8', 0, 1.55, z + 0.1, [0, 0, 0], [w - 0.6, 0.9, 0.9]);
+          const sw = (w - 0.6) / 9;
+          for (let k = 0; k < 9; k += 2) D.add(awningGeo(), h.shop, -(w - 0.6) / 2 + sw * (k + 0.5), 1.55, z + 0.1, [0, 0, 0], [sw, 0.92, 0.92]);
+        }
+        shopExtras(D, h, w, z, R);
         // hanging baskets either side of the sign
         if (h.seed > 0.4) for (const sx of [-1, 1]) {
           const bx = sx * (w / 2 - 0.5);

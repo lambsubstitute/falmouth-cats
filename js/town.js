@@ -263,3 +263,24 @@ export function parkThings(MAP, g, seed = 31) {
   for (const o of out.signs) g.block({ rect: [o.x, o.z, 1.8, 0.3, o.rot] });
   return out;
 }
+
+// A little Christmas market of wooden chalets round the tree on the Moor, each
+// facing the tree. Placed on open ground (not road), clear of everything, and blocked.
+export const STALLS = ['Mulled Apple', 'Hot Chocolate', 'Pasties', 'Fudge', 'Wreaths', 'Gifts', 'Roast Chestnuts', 'Crafts'];
+export function marketStalls(g, tree, seed = 41) {
+  const rand = rng(seed), out = [];
+  const ok = (x, z) => { const k = g.idx(x, z); return k >= 0 && !g.blocked[k] && (g.type[k] === T.LAND || g.type[k] === T.PATH || g.type[k] === T.PARK); };
+  const roomy = (x, z, rot) => {
+    const c = Math.cos(rot), s = Math.sin(rot);
+    for (let a = -1.6; a <= 1.6; a += 0.8) for (let b = -1.4; b <= 2.4; b += 0.8) if (!ok(x + a * c + b * s, z - a * s + b * c)) return false;
+    return true;
+  };
+  for (let r = 8; r < 26 && out.length < STALLS.length; r += 2.5) for (let a = 0; a < 48 && out.length < STALLS.length; a++) {
+    const ang = a / 48 * 6.283 + rand() * 0.05, x = tree.x + Math.cos(ang) * r, z = tree.z + Math.sin(ang) * r;
+    const rot = Math.atan2(tree.x - x, tree.z - z);                       // front (+z) towards the tree
+    if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 5.2) || !roomy(x, z, rot)) continue;
+    out.push({ x, z, rot, name: STALLS[out.length], w: 3, d: 2.4 });
+  }
+  for (const o of out) g.block({ rect: [o.x, o.z, o.w, o.d, o.rot], h: 3 });
+  return out;
+}

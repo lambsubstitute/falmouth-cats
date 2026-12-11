@@ -666,6 +666,38 @@ export function buildLandmarks(scene, W) {
     }
   }
 
+  // ---------- the Christmas market on the Moor: wooden chalets round the tree ----------
+  for (const [i, o] of W.market.entries()) {
+    const y = gy(o.x, o.z) - 0.05, WOOD = ['#a0703a', '#8a5a30', '#b07a44'][i % 3];
+    lit(o.x, y, o.z, o.rot);
+    M.box(o.w + 0.2, 0.2, o.d + 0.2, '#6b4a30', 0, 0, 0);
+    M.box(o.w, 2.4, 0.15, WOOD, 0, 0.2, -o.d / 2 + 0.08);                     // back
+    for (const sx of [-1, 1]) M.box(0.15, 2.4, o.d, WOOD, sx * (o.w / 2 - 0.08), 0.2, 0);
+    for (let k = 0; k < 6; k++) M.box(o.w + 0.02, 0.04, 0.17, '#' + new THREE.Color(WOOD).multiplyScalar(0.8).getHexString(), 0, 0.5 + k * 0.38, -o.d / 2 + 0.08);   // plank lines
+    M.box(o.w - 0.2, 1.0, 0.5, WOOD, 0, 0.2, o.d / 2 - 0.3);                   // counter
+    M.box(o.w - 0.1, 0.08, 0.7, '#d9c09a', 0, 1.2, o.d / 2 - 0.25);
+    M.box(o.w - 0.3, 0.5, 0.06, '#e8436f', 0, 2.1, o.d / 2 - 0.05);            // valance over the hatch
+    // roof, with snow on it
+    for (const sx of [-1, 1]) {
+      M.add(U.box(), '#5a3e2c', sx * (o.w / 4 + 0.05), 2.6, 0.1, [0, 0, -sx * 0.6], [o.w / 2 + 0.6, 0.12, o.d + 0.9]);
+      M.add(U.box(), '#ffffff', sx * (o.w / 4 + 0.05), 2.68, 0.1, [0, 0, -sx * 0.6], [o.w / 2 + 0.5, 0.1, o.d + 0.8]);
+    }
+    M.box(0.25, 0.25, o.d + 0.9, '#5a3e2c', 0, 3.25, 0.1);
+    // goods on the counter
+    for (let k = 0; k < 6; k++) {
+      const gx = -o.w / 2 + 0.5 + k * (o.w - 1) / 5, c = ['#c0392b', '#ffd23f', '#16a37f', '#2f7fd6', '#ff8fd0', '#f4f1e8'][(k + i) % 6];
+      if (o.name === 'Wreaths') M.add(U.torus(0.3), '#2e6b3a', gx, 1.55, o.d / 2 - 0.25, null, [0.18, 0.18, 0.18]);
+      else if (o.name === 'Mulled Apple' || o.name === 'Hot Chocolate') M.cyl(0.07, 0.06, 0.16, k % 2 ? '#ffffff' : '#c0392b', gx, 1.28, o.d / 2 - 0.25, 8);
+      else if (o.name === 'Pasties') M.sph(0.14, '#d9a35e', gx, 1.32, o.d / 2 - 0.25, 1.4, 0.6, 0.8, 8, 5);
+      else M.box(0.25, 0.2 + (k % 2) * 0.1, 0.22, c, gx, 1.28, o.d / 2 - 0.25);
+    }
+    // lights along the front of the roof, and a lantern
+    string([-o.w / 2 - 0.3, 2.35, o.d / 2 + 0.5], [o.w / 2 + 0.3, 2.35, o.d / 2 + 0.5], 8, 0.15);
+    M.box(0.2, 0.3, 0.2, '#1e1e24', o.w / 2 - 0.2, 1.95, o.d / 2 + 0.1); M.box(0.15, 0.2, 0.15, '#fff1b8', o.w / 2 - 0.2, 2.0, o.d / 2 + 0.1);
+    unlit();
+    add(frame(o, y, sign(o.name, { w: 2.4, h: 0.45, bg: '#7a2e2e', font: 54 }), 0, 2.85, o.d / 2 + 0.52));
+  }
+
   // ---------- parks and gardens: paths, benches, lamps, hydrangeas, ferns, beds, ponds ----------
   {
     const P = W.parks, R = rng(57);

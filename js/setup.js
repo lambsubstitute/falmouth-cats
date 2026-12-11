@@ -3,9 +3,9 @@
 import { MAP } from './mapdata.js';
 import { buildTerrain } from './terrain.js';
 import { makeNav } from './nav.js';
-import { placeHouses, placeTrees, seafront, parkThings } from './town.js';
+import { placeHouses, placeTrees, seafront, parkThings, marketStalls } from './town.js';
 import { PATHS, POND, DOCKS, RESERVED } from './sights.js';
-import { solids } from './solids.js';
+import { solids, LM } from './solids.js';
 
 export function setupWorld() {
   const terrain = buildTerrain(MAP, {
@@ -14,8 +14,9 @@ export function setupWorld() {
   for (const s of solids()) terrain.block(s);
   const front = seafront(MAP, terrain, PATHS);
   const parks = parkThings(MAP, terrain);
+  const market = marketStalls(terrain, LM.tree);
   const houses = placeHouses(MAP, terrain, RESERVED);
   const trees = placeTrees(MAP, terrain, RESERVED);
   const nav = makeNav(MAP, PATHS);
-  return { MAP, terrain, houses, trees, nav, front, parks };
+  return { MAP, terrain, houses, trees, nav, front, parks, market };
 }
