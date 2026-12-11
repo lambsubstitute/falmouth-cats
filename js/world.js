@@ -10,6 +10,7 @@ import { buildLandmarks } from './landmarks.js';
 import { SHOP_NAMES, SEAFRONT } from './town.js';
 import { dark } from './figure.js';
 import { makeBoat } from './boats.js';
+import { countryside, fingerArm } from './country.js';
 
 const C = {
   grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', concrete: '#b9b7ae', paving: '#d6cdbb', quay: '#bdb5a8',
@@ -387,7 +388,7 @@ export function buildWorld(scene, W) {
       const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 3);
       for (let i = 0; i < n; i++) {
         const x = x0 + (x1 - x0) * (i + 0.5) / n, z = z0 + (z1 - z0) * (i + 0.5) / n;
-        if (!edge(x, z)) continue;
+        if (!edge(x, z) || g.typeAt(x, z) === T.ROAD) continue;
         M.box(Math.abs(x1 - x0) > 1 ? 3.2 : 2.4, 2.2 + Math.sin(i * 1.7) * 0.3, Math.abs(x1 - x0) > 1 ? 2.4 : 3.2, i % 2 ? '#4f9a45' : '#57a64c', x, g.groundAt(x, z) - 0.3, z);
       }
     };
@@ -400,6 +401,29 @@ export function buildWorld(scene, W) {
 
   // ---------- far shores: Flushing across the harbour, the Roseland across the bay ----------
   scene.add(farShores());
+
+  // ---------- countryside beyond the western edge; roads out of town shut by snow ----------
+  for (const e of countryside(scene, MAP, g, updaters)) {
+    const M = new Merger(), [dx, dz] = e.dir, px = -dz, pz = dx, a = Math.atan2(dx, dz);
+    const bx = e.x - dx * 3, bz = e.z - dz * 3, y = g.groundAt(bx, bz);
+    // a drift of snow across the road with a barrier and a sign in front of it
+    for (let k = -3; k <= 3; k++) M.sph(1.6, '#ffffff', bx + px * k * e.w / 6 + dx * 1.2, y - 0.4, bz + pz * k * e.w / 6 + dz * 1.2, 1, 0.8 + (k & 1) * 0.25, 1, 10, 6);
+    M.box(e.w, 0.25, 0.12, '#f4f1e8', bx, y + 1.15, bz, a + Math.PI / 2);
+    for (let k = -2; k <= 2; k++) M.box(e.w / 5 * 0.5, 0.26, 0.13, '#d6283c', bx + px * k * e.w / 5, y + 1.15, bz + pz * k * e.w / 5, a + Math.PI / 2);
+    for (const sx of [-1, 1]) M.box(0.12, 1.15, 0.12, '#f4f1e8', bx + px * sx * e.w * 0.45, y, bz + pz * sx * e.w * 0.45);
+    M.cyl(0.07, 0.07, 1.6, '#f4f1e8', bx + px * (e.w / 2 + 0.6), y, bz + pz * (e.w / 2 + 0.6), 6);
+    scene.add(M.mesh());
+    const sign = fingerArm('Road closed: snow!');
+    sign.scale.set(1.3, 1.6, 1);
+    sign.position.set(bx - dx * 0.1, y + 1.7, bz - dz * 0.1); sign.rotation.y = a + Math.PI;
+    scene.add(sign);
+    // a fingerpost to the places down the road
+    const fx = bx + px * (e.w / 2 + 0.6), fz = bz + pz * (e.w / 2 + 0.6);
+    e.places.forEach((t, i) => {
+      const arm = fingerArm(t); arm.position.set(fx + dx * 0.05, y + 2.0 - i * 0.32, fz + dz * 0.05);
+      arm.rotation.y = a + (i ? 0.5 : -0.5) + Math.PI / 2; arm.translateX(0.7); scene.add(arm);
+    });
+  }
 
   // ---------- Christmas lights over the shopping streets ----------
   updaters.push(christmasLights(scene, MAP, g));
