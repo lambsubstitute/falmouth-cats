@@ -9,6 +9,7 @@ import { PATHS, LIGHT_STREETS, SHOP_STREETS } from './sights.js';
 import { buildLandmarks } from './landmarks.js';
 import { SHOP_NAMES, SEAFRONT } from './town.js';
 import { dark } from './figure.js';
+import { makeBoat } from './boats.js';
 
 const C = {
   grass: '#93cd6c', park: '#74bf5c', sand: '#f1dc9e', wetsand: '#d9c08a', rock: '#8f8a80', quay: '#bdb5a8',
@@ -195,7 +196,7 @@ export function buildWorld(scene, W) {
 
   // ---------- piers, quays and pontoons ----------
   {
-    const M = new Merger(), deck = new Merger();
+    const M = new Merger(), deck = new Merger(), R2 = rng(71);
     const shapeOf = (pts) => { const s = new THREE.Shape(); pts.forEach(([x, z], i) => (i ? s.lineTo(x, -z) : s.moveTo(x, -z))); return s; };
     for (const p of MAP.piers) {
       if (p.closed) {
@@ -203,12 +204,89 @@ export function buildWorld(scene, W) {
         M.add(geo, C.quay);
         // bollards round the edge
         for (let i = 0; i < p.pts.length - 1; i += 2) M.cyl(0.18, 0.22, 0.6, '#3a3d44', p.pts[i][0], PIER_Y, p.pts[i][1], 8);
+        // weed and wet stone along the waterline, iron ladders, life rings and fishing gear
+        for (let i = 0; i < p.pts.length - 1; i++) {
+          const [ax, az] = p.pts[i], [bx, bz] = p.pts[i + 1], len = Math.hypot(bx - ax, bz - az);
+          if (len < 1) continue;
+          const ry = Math.atan2(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2, ux = (bx - ax) / len, uz = (bz - az) / len;
+          // outward normal (try both sides, keep the one over water)
+          let nx = uz, nz = -ux;
+          const kk = g.idx(mx + nx * 2, mz + nz * 2);
+          if (kk < 0 || g.type[kk] !== T.SEA) { nx = -nx; nz = -nz; }
+          M.box(0.12, 0.7, len, '#2f4a2a', mx + nx * 0.04, WATER_Y - 0.2, mz + nz * 0.04, ry);
+          M.box(0.1, 0.25, len, '#55543f', mx + nx * 0.03, WATER_Y + 0.5, mz + nz * 0.03, ry);
+          M.box(0.08, 0.06, len, '#d8d4c8', mx, PIER_Y, mz, ry);                     // white edge line
+          for (let d = 5; d < len - 3; d += 14) {
+            const x = ax + ux * d, z = az + uz * d;
+            if (i % 2 === 0) {
+              // ladder down the wall
+              for (const o of [-0.3, 0.3]) M.box(0.06, PIER_Y - WATER_Y + 1.2, 0.06, '#2b2e33', x + uz * o + nx * 0.08, WATER_Y - 0.7, z - ux * o + nz * 0.08);
+              for (let r = WATER_Y - 0.4; r < PIER_Y; r += 0.3) M.box(0.04, 0.04, 0.6, '#2b2e33', x + nx * 0.1, r, z + nz * 0.1, ry);
+            } else {
+              // life ring on a post
+              M.box(0.12, 1.3, 0.12, '#1f4f8a', x - nx * 0.8, PIER_Y, z - nz * 0.8);
+              M.add(U.torus(0.3), '#ff7a2e', x - nx * 0.8 + nx * 0.1, PIER_Y + 1.0, z - nz * 0.8 + nz * 0.1, [0, ry + Math.PI / 2, 0], [0.32, 0.32, 0.32]);
+            }
+            // lobster pots and fish crates stacked further in
+            const cx = x - nx * 2.2, cz = z - nz * 2.2;
+            if ((i + Math.floor(d)) % 3 === 0) {
+              for (let q = 0; q < 3; q++) M.box(0.8, 0.5, 0.6, ['#2f7fd6', '#e8a33b', '#16a37f'][q], cx + ux * q * 0.85, PIER_Y, cz + uz * q * 0.85, ry);
+              M.box(0.8, 0.5, 0.6, '#2f7fd6', cx + ux * 0.4, PIER_Y + 0.5, cz + uz * 0.4, ry);
+            } else if ((i + Math.floor(d)) % 3 === 1) {
+              for (let q = 0; q < 2; q++) { M.box(0.9, 0.55, 0.7, '#3f4a3a', cx + ux * q, PIER_Y, cz + uz * q, ry); M.box(0.92, 0.04, 0.72, '#e8a33b', cx + ux * q, PIER_Y + 0.55, cz + uz * q, ry); }
+            }
+          }
+        }
+        // navigation light at the far end: green on the pier, red on the quays
+        {
+          let far = p.pts[0], best = -1;
+          for (const q of p.pts) { const k2 = g.idx(q[0], q[1]); const dl = k2 >= 0 ? g.dLand[k2] : 0; if (dl > best) { best = dl; far = q; } }
+          const col = p.name.includes('Prince') ? '#1fae5a' : '#d63a3a';
+          M.cyl(0.25, 0.3, 3.2, col, far[0], PIER_Y, far[1], 10);
+          M.cyl(0.35, 0.35, 0.12, '#2b2e33', far[0], PIER_Y + 3.2, far[1], 10);
+          M.sph(0.22, '#fff6c8', far[0], PIER_Y + 3.45, far[1], 1, 1.2, 1, 10, 8);
+        }
       } else {
-        ribbon(deck, g, p.pts, 2.6, 0, '#a77b52', { pier: true });
-        const L = pathLength(p.pts);
-        for (let s = 0; s < L; s += 3) {
-          const a = along(p.pts, s), dl = Math.hypot(a.dx, a.dz) || 1;
-          for (const side of [-1, 1]) M.cyl(0.14, 0.14, PIER_Y + 3.2, '#6b4a30', a.x - (a.dz / dl) * 1.2 * side, -3, a.z + (a.dx / dl) * 1.2 * side, 6);
+        // a floating pontoon: deck boards on grey floats, tall piles holding it in place,
+        // finger berths off one side with boats tied up alongside
+        const L = pathLength(p.pts), FY = WATER_Y + 0.32;
+        for (let s = 0; s < L; s += 2) {
+          const a = along(p.pts, s), b = along(p.pts, Math.min(L, s + 2)), len = Math.hypot(b.x - a.x, b.z - a.z);
+          if (len < 0.2) continue;
+          const ry = Math.atan2(b.x - a.x, b.z - a.z), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+          M.box(2.6, 0.38, len - 0.06, '#9aa0a6', mx, FY - 0.4, mz, ry);       // floats
+          M.box(2.7, 0.1, len - 0.1, '#a77b52', mx, FY, mz, ry);                // deck boards
+          M.box(0.12, 0.14, len, '#7a5638', mx + Math.cos(ry) * 1.35, FY + 0.05, mz - Math.sin(ry) * 1.35, ry);
+          M.box(0.12, 0.14, len, '#7a5638', mx - Math.cos(ry) * 1.35, FY + 0.05, mz + Math.sin(ry) * 1.35, ry);
+        }
+        for (let s = 1; s < L; s += 7) {
+          const a = along(p.pts, s), dl = Math.hypot(a.dx, a.dz) || 1, nx = a.dz / dl, nz = -a.dx / dl;
+          const side = (Math.floor(s / 7) % 2) ? 1 : -1;
+          // a pile with a white cap
+          M.cyl(0.22, 0.22, 5.2, '#5b4a3a', a.x + nx * 1.7 * side, -3, a.z + nz * 1.7 * side, 8);
+          M.cyl(0.25, 0.25, 0.2, '#f4f1e8', a.x + nx * 1.7 * side, 2.2, a.z + nz * 1.7 * side, 8);
+          // cleats
+          M.box(0.5, 0.1, 0.14, '#33363c', a.x + nx * 1.15, FY + 0.12, a.z + nz * 1.15, Math.atan2(a.dx, a.dz));
+          M.box(0.5, 0.1, 0.14, '#33363c', a.x - nx * 1.15, FY + 0.12, a.z - nz * 1.15, Math.atan2(a.dx, a.dz));
+        }
+        for (let s = 4; s < L - 3; s += 9) {
+          // finger berth sticking out sideways
+          const a = along(p.pts, s), dl = Math.hypot(a.dx, a.dz) || 1, nx = a.dz / dl, nz = -a.dx / dl, side = 1;
+          const fx = a.x + nx * 4 * side, fz = a.z + nz * 4 * side;
+          const k = g.idx(fx, fz);
+          if (k < 0 || g.type[k] !== T.SEA) continue;
+          const ry = Math.atan2(nx, nz);
+          M.box(1.2, 0.36, 5.4, '#9aa0a6', fx, FY - 0.4, fz, ry);
+          M.box(1.3, 0.1, 5.4, '#a77b52', fx, FY, fz, ry);
+          // and boats either side of it
+          for (const sd of [-1, 1]) {
+            const out = 2.6, bx = fx + (a.dx / dl) * 3.2 * sd + nx * out, bz = fz + (a.dz / dl) * 3.2 * sd + nz * out, kb = g.idx(bx, bz);
+            if (kb < 0 || g.type[kb] !== T.SEA || R2() < 0.25) continue;
+            const kind = ['yacht', 'launch', 'yacht', 'launch', 'yacht', 'dinghy'][Math.floor(R2() * 6)];
+            const bm = makeBoat(kind, ['#ffffff', '#1f3f66', '#f4f1e8', '#d64545', '#2f7fd6', '#16a37f'][Math.floor(R2() * 6)], R2()).mesh();
+            bm.position.set(bx, WATER_Y, bz); bm.rotation.y = ry + (R2() < 0.5 ? 0 : Math.PI);
+            scene.add(bm);
+          }
         }
       }
     }

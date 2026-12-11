@@ -8,6 +8,7 @@ import { LM, castleWallPieces, GATES } from './solids.js';
 import { POND, DOCKS, PATHS } from './sights.js';
 import { T, PIER_Y, WATER_Y } from './terrain.js';
 import { rng, inPoly, along, pathLength } from './geom.js';
+import { makeBoat, wake } from './boats.js';
 
 const GRANITE = '#b4ad9f', GRANITE_D = '#9a9284', SLATE = '#535c68', WHITE = '#fbf8f0';
 const GLASS = '#3c5f86';
@@ -645,47 +646,49 @@ export function buildLandmarks(scene, W) {
   }
 
   // ---------- boats in the harbour and the bay ----------
+  // Moored boats swing slowly on their buoys; a few yachts sail round the bay; the
+  // St Mawes ferry runs out from the pier and back.
+  const sailors = [];
   {
     const R = rng(44);
     const boats = [];
+    // keep clear of the pontoons and their berths
+    const pont = [];
+    for (const p of W.MAP.piers) if (!p.closed) { const L = pathLength(p.pts); for (let d = 0; d <= L; d += 3) { const q = along(p.pts, d); pont.push([q.x, q.z]); } }
     const tryBoat = (x0, x1, z0, z1, n, minLand) => {
       for (let tries = 0; tries < n * 30 && n > 0; tries++) {
         const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0), k = g.idx(x, z);
         if (k < 0 || g.type[k] !== T.SEA || g.dLand[k] < minLand || inPoly(x, z, DOCKS)) continue;
-        if (boats.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < 9)) continue;
+        if (boats.some(([bx, bz]) => Math.hypot(bx - x, bz - z) < 11)) continue;
+        if (pont.some(([px, pz]) => Math.hypot(px - x, pz - z) < 16)) continue;
         boats.push([x, z]); n--;
       }
     };
-    tryBoat(-240, 10, -250, -60, 26, 6);
-    tryBoat(-300, 300, 120, 320, 12, 14);
+    tryBoat(-240, 10, -250, -60, 30, 6);
+    tryBoat(-300, 300, 120, 320, 8, 14);
+    const KINDS = ['yacht', 'yacht', 'fishing', 'launch', 'yacht', 'working', 'dinghy', 'launch', 'yacht', 'fishing'];
+    const HULLS = ['#ffffff', '#1f3f66', '#f4f1e8', '#2f7fd6', '#d64545', '#16a37f', '#f2c230', '#ffffff'];
     boats.forEach(([x, z], i) => {
-      const b = new Merger(), kind = i % 3, hull = ['#ffffff', '#2f7fd6', '#d64545', '#16a37f', '#f2c230'][i % 5];
-      if (kind === 0) {             // yacht
-        b.box(2.2, 1.0, 7, hull, 0, -0.5, 0); b.cone(1.1, 2, hull, 0, -0.5, 3.5, 4);
-        b.box(1.4, 0.8, 2.5, '#f3f1ea', 0, 0.5, -0.5); b.cyl(0.07, 0.07, 9, '#dddddd', 0, 0.5, 0.8, 6);
-        b.add(new THREE.ConeGeometry(1.5, 7, 3).toNonIndexed(), '#fffdf6', 0, 4.6, 0.1, null, [0.25, 1, 1.5]);
-      } else if (kind === 1) {      // fishing boat
-        b.box(2.6, 1.3, 7.5, hull, 0, -0.6, 0); b.cone(1.3, 2.3, hull, 0, -0.6, 3.75, 4);
-        b.box(1.8, 1.8, 2, '#f3f1ea', 0, 0.7, -1.3); b.box(2.1, 0.2, 2.3, '#2b2b33', 0, 2.5, -1.3);
-        b.cyl(0.06, 0.06, 4, '#dddddd', 0, 0.7, 1.6, 6); b.rod([0, 4.2, 1.6], [0, 1, 3.5], 0.04, '#666');
-      } else {                      // dinghy / rowing boat
-        b.box(1.5, 0.6, 3.5, hull, 0, -0.3, 0); b.box(1.3, 0.1, 0.3, '#8a6a4a', 0, 0.2, 0);
-      }
-      const m = b.mesh(); m.position.set(x, WATER_Y, z); m.rotation.y = R() * 6.28; add(m);
-      bobbers.push({ m, a: R() * 6, y: WATER_Y, k: 1 });
+      const kind = KINDS[i % KINDS.length], m = makeBoat(kind, kind === 'fishing' ? ['#2f5d8a', '#c0392b', '#1f5d4a'][i % 3] : HULLS[i % HULLS.length], R()).mesh();
+      m.position.set(x, WATER_Y, z); m.rotation.order = 'YXZ'; m.rotation.y = R() * 6.28; add(m);
+      bobbers.push({ m, a: R() * 6, y: WATER_Y, k: kind === 'dinghy' ? 1.4 : 1, swing: m.rotation.y });
+      // its mooring buoy, just ahead of the bow
+      if (kind !== 'dinghy') M.sph(0.4, i % 2 ? '#ff7a2e' : '#f4f1e8', x + Math.sin(m.rotation.y) * 7, WATER_Y + 0.05, z + Math.cos(m.rotation.y) * 7, 1, 0.8, 1, 8, 6);
     });
-    // mooring buoys, orange and white, dotted among the boats
-    for (const [x, z] of boats) for (let k = 0; k < 2; k++) {
-      const bx = x + (R() - 0.5) * 10, bz = z + (R() - 0.5) * 10, kk = g.idx(bx, bz);
-      if (kk >= 0 && g.type[kk] === T.SEA && g.dLand[kk] > 3) M.sph(0.4, k ? '#ff7a2e' : '#f4f1e8', bx, WATER_Y + 0.05, bz, 1, 0.8, 1, 8, 6);
+    // yachts under sail, going round the bay on long loops, heeled over a little
+    for (const [cx, cz, rx, rz, sp, c] of [[60, 230, 120, 45, 0.035, '#ffffff'], [-120, 260, 90, 35, -0.03, '#1f3f66'], [180, 300, 100, 30, 0.028, '#d64545']]) {
+      const m = makeBoat('sailing', c, 0.6).mesh(); m.rotation.order = 'YXZ'; add(m);
+      const w = wake(9, 3.5); add(w);
+      sailors.push({ m, w, cx, cz, rx, rz, sp, a: R() * 6.28, heel: 0.18 });
     }
-    // the St Mawes ferry at the end of the pier
-    const f = new Merger();
-    f.box(4, 1.6, 12, '#ffffff', 0, -0.8, 0); f.box(4.1, 0.4, 12, '#1f5d8a', 0, -0.2, 0); f.cone(2, 3, '#ffffff', 0, -0.8, 6, 4);
-    f.box(3.4, 2.2, 6, '#f3f1ea', 0, 0.8, -1); f.box(3.6, 0.2, 6.4, '#1f5d8a', 0, 3, -1);
-    for (let i = 0; i < 5; i++) f.box(0.1, 1, 6, '#9fd2ef', -1.72, 1.4, -1);
-    const ferry = f.mesh(); ferry.position.set(-158, WATER_Y, -199); ferry.rotation.y = -1.07; add(ferry);
-    bobbers.push({ m: ferry, a: 1, y: WATER_Y, k: 0.6 });
+    // the St Mawes ferry: out from the end of the pier, round in the harbour and back
+    const ferry = makeBoat('ferry').mesh(); ferry.rotation.order = 'YXZ'; add(ferry);
+    const fw = wake(14, 6); add(fw);
+    sailors.push({ m: ferry, w: fw, route: [[-158, -199], [-120, -215], [-60, -205], [-30, -170], [-75, -150], [-130, -175]], sp: 4, d: 0, heel: 0 });
+    // a Falmouth working boat out racing
+    const wb = makeBoat('working').mesh(); wb.rotation.order = 'YXZ'; add(wb);
+    const ww = wake(8, 3); add(ww);
+    sailors.push({ m: wb, w: ww, cx: -40, cz: 180, rx: 70, rz: 30, sp: 0.045, a: 2, heel: 0.22 });
   }
 
   // ---------- Prince of Wales Pier: white railings, black lamp posts, ferry kiosks ----------
@@ -757,9 +760,35 @@ export function buildLandmarks(scene, W) {
           b.m.rotation.y = Math.atan2(-Math.sin(a) * POND.rx, Math.cos(a) * POND.rz);
           continue;
         }
+        if (b.swing !== undefined) b.m.rotation.y = b.swing + Math.sin(t * 0.05 + b.a) * 0.35;      // swinging on the mooring
         b.m.position.y = b.y + Math.sin(t * 1.1 + b.a) * 0.12 * b.k;
         b.m.rotation.z = Math.sin(t * 0.9 + b.a) * 0.04 * b.k;
         b.m.rotation.x = Math.sin(t * 0.7 + b.a * 2) * 0.03 * b.k;
+      }
+      for (const sb of sailors) {
+        let x, z, hd;
+        if (sb.route) {
+          // follow the route round at a steady speed, smoothing the corners
+          const R2 = sb.route, segs = R2.map((p, i) => Math.hypot(R2[(i + 1) % R2.length][0] - p[0], R2[(i + 1) % R2.length][1] - p[1]));
+          const total = segs.reduce((a2, b2) => a2 + b2, 0), at = (dd) => {
+            dd = ((dd % total) + total) % total; let i = 0;
+            while (dd > segs[i]) { dd -= segs[i]; i++; }
+            const p = R2[i], q = R2[(i + 1) % R2.length], k2 = dd / segs[i];
+            return [p[0] + (q[0] - p[0]) * k2, p[1] + (q[1] - p[1]) * k2];
+          };
+          sb.d += dt * sb.sp;
+          const a2 = at(sb.d - 6), b2 = at(sb.d + 6), c2 = at(sb.d);
+          x = (a2[0] + b2[0] + c2[0] * 2) / 4; z = (a2[1] + b2[1] + c2[1] * 2) / 4; hd = Math.atan2(b2[0] - a2[0], b2[1] - a2[1]);
+        } else {
+          sb.a += dt * sb.sp;
+          x = sb.cx + Math.cos(sb.a) * sb.rx; z = sb.cz + Math.sin(sb.a) * sb.rz;
+          hd = Math.atan2(-Math.sin(sb.a) * sb.rx * Math.sign(sb.sp), Math.cos(sb.a) * sb.rz * Math.sign(sb.sp));
+        }
+        sb.m.position.set(x, WATER_Y + Math.sin(t * 1.3 + sb.cx) * 0.08, z);
+        sb.m.rotation.y = hd;
+        sb.m.rotation.z = -sb.heel * Math.sign(sb.sp || 1) + Math.sin(t * 0.9) * 0.03;
+        sb.m.rotation.x = Math.sin(t * 1.1) * 0.02;
+        sb.w.position.set(x - Math.sin(hd) * 3, WATER_Y + 0.03, z - Math.cos(hd) * 3); sb.w.rotation.y = hd;
       }
       for (const gu of gulls) {
         const a = gu.a + t * gu.w;
