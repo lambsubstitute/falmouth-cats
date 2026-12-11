@@ -609,6 +609,115 @@ export function buildLandmarks(scene, W) {
     }
   }
 
+  // ---------- parks and gardens: paths, benches, lamps, hydrangeas, ferns, beds, ponds ----------
+  {
+    const P = W.parks, R = rng(57);
+    // gravel loop paths with a darker edge
+    for (const l of P.loops) {
+      const L = pathLength(l.pts);
+      for (let s = 0; s < L; s += 1.1) {
+        const a = along(l.pts, s);
+        if (g.typeAt(a.x, a.z) !== T.PARK) continue;
+        const ry = Math.atan2(a.dx, a.dz), y = gy(a.x, a.z);
+        M.box(1.9, 0.08, 1.3, '#cdbb92', a.x, y - 0.04, a.z, ry);
+        M.box(1.6, 0.09, 1.3, '#e3d4ae', a.x, y - 0.03, a.z, ry);
+      }
+    }
+    for (const o of P.benches) {
+      M.push(o.x, gy(o.x, o.z), o.z, o.rot);
+      for (const sx of [-0.75, 0.75]) { M.box(0.08, 0.45, 0.5, '#1f3d2b', sx, 0, 0); M.box(0.08, 0.5, 0.06, '#1f3d2b', sx, 0.45, -0.24); }
+      for (let i = 0; i < 3; i++) M.box(1.8, 0.05, 0.14, '#9a7552', 0, 0.45, -0.17 + i * 0.17);
+      for (let i = 0; i < 2; i++) M.box(1.8, 0.12, 0.04, '#9a7552', 0, 0.62 + i * 0.2, -0.27);
+      if (o.robin) {
+        // a robin perched on the back of the bench
+        const rx = 0.5;
+        M.sph(0.09, '#7a5a3a', rx, 1.02, -0.27, 1, 1, 1.2, 8, 6);
+        M.sph(0.065, '#e5532e', rx, 1.0, -0.2, 1, 1, 0.7, 8, 6);
+        M.sph(0.06, '#7a5a3a', rx, 1.12, -0.22, 1, 1, 1, 8, 6);
+        M.cone(0.015, 0.05, '#2a2a2a', rx, 1.12, -0.16, 4);
+        M.box(0.05, 0.02, 0.1, '#5a4030', rx, 1.02, -0.38);
+      }
+      M.pop();
+    }
+    for (const o of P.lamps) {
+      const y = gy(o.x, o.z);
+      M.cyl(0.16, 0.2, 0.4, '#1f3d2b', o.x, y, o.z, 8);
+      M.cyl(0.06, 0.08, 2.9, '#1f3d2b', o.x, y + 0.4, o.z, 6);
+      M.add(sq(0.2, 0.12, 0.45), '#fff1b8', o.x, y + 3.3, o.z);
+      M.add(sq(0, 0.26, 0.28), '#1f3d2b', o.x, y + 3.75, o.z);
+      // a red Christmas bow
+      for (const sx of [-1, 1]) M.sph(0.1, '#d6283c', o.x + sx * 0.1, y + 2.6, o.z + 0.08, 1.2, 0.7, 0.5, 6, 4);
+      M.box(0.04, 0.3, 0.02, '#d6283c', o.x, y + 2.3, o.z + 0.09);
+    }
+    // hydrangea bushes: blue, pink and white heads on a round green bush
+    const HYD = [['#6f8fe0', '#8fa8f0'], ['#e88fc0', '#f2b0d4'], ['#f4f1ea', '#dfe8f2']];
+    for (const o of P.bushes) {
+      const y = gy(o.x, o.z), s2 = o.s;
+      for (const [dx, dz, r] of [[0, 0, 0.75], [0.45, 0.2, 0.55], [-0.4, 0.25, 0.55], [0.1, -0.4, 0.55]]) M.sph(r * s2, '#4f8a3c', o.x + dx * s2, y + 0.5 * s2, o.z + dz * s2, 1, 0.85, 1, 8, 6);
+      for (let i = 0; i < 9; i++) {
+        const a = R() * 6.283, el = 0.3 + R() * 0.9;
+        M.sph(0.2 * s2, HYD[o.c][i % 2], o.x + Math.cos(a) * Math.cos(el) * 0.7 * s2, y + (0.5 + Math.sin(el) * 0.6) * s2, o.z + Math.sin(a) * Math.cos(el) * 0.7 * s2, 1, 1, 1, 6, 4);
+      }
+    }
+    // tree ferns: a shaggy trunk and a crown of arching fronds
+    for (const o of P.ferns) {
+      const y = gy(o.x, o.z), h = 1.6 * o.s;
+      M.cyl(0.2, 0.26, h, '#5a4030', o.x, y, o.z, 7);
+      for (let i = 0; i < 9; i++) {
+        const a = o.rot + i / 9 * 6.283, c = Math.cos(a), sn = Math.sin(a);
+        const top = [o.x, y + h, o.z], mid = [o.x + c * 0.9 * o.s, y + h + 0.45 * o.s, o.z + sn * 0.9 * o.s], tip = [o.x + c * 1.7 * o.s, y + h - 0.1, o.z + sn * 1.7 * o.s];
+        M.rod(top, mid, 0.13 * o.s, '#4f9a3a'); M.rod(mid, tip, 0.1 * o.s, '#5fae46');
+      }
+    }
+    // winter beds of cyclamen and pansies inside a low box hedge
+    for (const o of P.beds) {
+      M.push(o.x, gy(o.x, o.z), o.z, o.rot);
+      M.box(4, 0.3, 2.4, '#3f7a35', 0, -0.05, 0);
+      M.box(3.6, 0.32, 2.0, '#5a3e2c', 0, -0.05, 0);
+      for (let i = 0; i < 40; i++) {
+        const x = (R() - 0.5) * 3.4, z = (R() - 0.5) * 1.8, c = ['#d6283c', '#ffffff', '#e86fb0', '#8a5ad6', '#ffd23f'][(i + Math.floor(Math.abs(x) * 2)) % 5];
+        M.sph(0.08, '#4f8a3c', x, 0.3, z, 1.6, 0.6, 1.6, 6, 3);
+        M.sph(0.1, c, x, 0.38, z, 1, 0.6, 1, 6, 4);
+      }
+      M.pop();
+    }
+    // duck ponds: water, a stone edge, lily pads, reeds and ducks bobbing about
+    for (const o of P.ponds) {
+      const y = gy(o.x, o.z);
+      M.cyl(o.r + 0.35, o.r + 0.4, 0.2, '#a8a091', o.x, y - 0.08, o.z, 24);
+      M.cyl(o.r, o.r, 0.16, '#5fb7d9', o.x, y - 0.02, o.z, 24);
+      for (let i = 0; i < 6; i++) { const a = R() * 6.283, r = R() * o.r * 0.8; M.cyl(0.3, 0.3, 0.02, '#4f9a3a', o.x + Math.cos(a) * r, y + 0.15, o.z + Math.sin(a) * r, 8); }
+      for (let i = 0; i < 14; i++) { const a = R() * 1.5 + 4, x = o.x + Math.cos(a) * (o.r - 0.3), z = o.z + Math.sin(a) * (o.r - 0.3); M.cyl(0.03, 0.04, 0.9 + R() * 0.5, '#6f9a3c', x, y, z, 4); }
+      for (let i = 0; i < 3; i++) {
+        const d = new Merger();
+        d.sph(0.22, i ? '#8a6a4a' : '#f4f1ea', 0, 0.1, 0, 1, 0.65, 1.4, 8, 6);
+        d.sph(0.12, i === 1 ? '#2f7a4a' : i ? '#8a6a4a' : '#f4f1ea', 0, 0.3, 0.22, 1, 1, 1, 8, 6);
+        d.add(U.cone(6), '#f0a030', 0, 0.28, 0.4, [Math.PI / 2, 0, 0], [0.05, 0.12, 0.05]);
+        const m = d.mesh(); const a = i * 2.1;
+        m.position.set(o.x + Math.cos(a) * o.r * 0.45, y + 0.12, o.z + Math.sin(a) * o.r * 0.45); m.rotation.y = a + 1.6;
+        add(m); bobbers.push({ m, a: i * 2, y: y + 0.12, k: 0.15 });
+      }
+    }
+    // name boards
+    for (const o of P.signs) {
+      const y = gy(o.x, o.z);
+      M.push(o.x, y, o.z, o.rot);
+      for (const sx of [-0.85, 0.85]) M.box(0.1, 1.7, 0.1, '#1f3d2b', sx, 0, 0);
+      M.box(1.9, 0.08, 0.14, '#1f3d2b', 0, 1.7, 0);
+      M.pop();
+      add(frame(o, y, sign(o.name, { w: 1.7, h: 0.5, bg: '#1f3d2b', font: 52 }), 0, 1.35, 0.06));
+      add(frame(o, y, sign(o.name, { w: 1.7, h: 0.5, bg: '#1f3d2b', font: 52 }), 0, 1.35, -0.06, Math.PI));
+    }
+    // fallen leaves under the broadleaf trees in the parks
+    for (const tr of W.trees) {
+      if (tr.kind !== 'round' || g.typeAt(tr.x, tr.z) !== T.PARK) continue;
+      for (let i = 0; i < 10; i++) {
+        const a = R() * 6.283, r = 0.6 + R() * 2.2, x = tr.x + Math.cos(a) * r, z = tr.z + Math.sin(a) * r;
+        M.add(U.sph(5, 3), ['#d9822b', '#c4552a', '#e8b23a', '#a0602a'][i % 4], x, gy(x, z) + 0.01, z, [0, R() * 3, 0], [0.16, 0.01, 0.1]);
+      }
+    }
+  }
+
   // ---------- the beaches: surf, rock pools, tideline, sandcastles, windbreaks ----------
   const foams = [];
   {

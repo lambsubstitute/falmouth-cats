@@ -176,3 +176,90 @@ export function seafront(MAP, g, paths, seed = 19) {
   for (const o of scopes) g.block({ circle: [o.x, o.z, 0.4], h: 1.5 });
   return { walls, lamps, shelters, huts, benches, scopes };
 }
+
+// Park furniture: a gravel path looping round inside each park, benches beside it,
+// lamp posts, hydrangeas along the edges, tree ferns in the exotic gardens, winter
+// flower beds, a duck pond in the big parks, and a name board by the way in.
+// Placed before the trees and blocked, so trees and walkers keep clear.
+export function parkThings(MAP, g, seed = 31) {
+  const rand = rng(seed);
+  const out = { loops: [], benches: [], lamps: [], bushes: [], ferns: [], beds: [], ponds: [], signs: [] };
+  const isPark = (x, z) => g.typeAt(x, z) === T.PARK;
+  const free = (x, z) => { const k = g.idx(x, z); return k >= 0 && !g.blocked[k]; };
+  const roomy = (x, z, r) => { for (let a = 0; a < 10; a++) for (const rr of [0, r * 0.5, r]) { const px = x + Math.cos(a * 0.63) * rr, pz = z + Math.sin(a * 0.63) * rr; if (!isPark(px, pz) || !free(px, pz)) return false; } return true; };
+  const taken = [];
+  const clear = (x, z, r) => !taken.some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + r);
+  const take = (x, z, r) => taken.push([x, z, r]);
+  const chaikin = (pts) => { const o = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } return o; };
+  for (const p of MAP.parks) {
+    const poly = p.poly.slice(0, -1), cx = poly.reduce((s, q) => s + q[0], 0) / poly.length, cz = poly.reduce((s, q) => s + q[1], 0) / poly.length;
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; area += a[0] * b[1] - b[0] * a[1]; }
+    area = Math.abs(area) / 2;
+    const exotic = p.name === 'Fox Rosehill Garden' || p.name === 'Gyllyngdune Gardens';
+    // the loop path, pulled in from the edge and smoothed
+    const loop = chaikin(chaikin(poly.map(([x, z]) => [cx + (x - cx) * 0.62, cz + (z - cz) * 0.62])));
+    loop.push(loop[0]);
+    out.loops.push({ name: p.name, pts: loop });
+    const L = pathLength(loop);
+    if (area > 800) {
+      // the roomiest open lawn nearest the middle, clear of the path
+      const xs = poly.map((q) => q[0]), zs = poly.map((q) => q[1]);
+      let pond = null, pd = Infinity;
+      for (let x = Math.min(...xs); x < Math.max(...xs); x += 2) for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) {
+        const d = Math.hypot(x - cx, z - cz);
+        if (d < pd && segDist(x, z, loop) > 5.5 && roomy(x, z, 4.4)) { pond = { x, z, r: 3.2 }; pd = d; }
+      }
+      if (pond) { out.ponds.push(pond); take(pond.x, pond.z, 4.4); }
+    }
+    for (let s = 5; s < L; s += 13) {
+      const a = along(loop, s), al = Math.hypot(a.dx, a.dz) || 1;
+      let nx = a.dz / al, nz = -a.dx / al;
+      if ((a.x - cx) * nx + (a.z - cz) * nz < 0) { nx = -nx; nz = -nz; }        // pointing away from the middle
+      const bx = a.x + nx * 1.7, bz = a.z + nz * 1.7;
+      if (roomy(bx, bz, 1.0) && clear(bx, bz, 1.2)) { out.benches.push({ x: bx, z: bz, rot: Math.atan2(-nx, -nz), robin: rand() < 0.35 }); take(bx, bz, 1.2); }
+      const lx = a.x - nx * 1.4, lz = a.z - nz * 1.4;
+      if (Math.round(s / 13) % 2 === 0 && roomy(lx, lz, 0.4) && clear(lx, lz, 0.6)) { out.lamps.push({ x: lx, z: lz }); take(lx, lz, 0.6); }
+    }
+    // hydrangeas (and tree ferns in the exotic gardens) along the inside of the edge
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let d = 2; d < len - 1; d += exotic ? 4 : 5.5) {
+        const t = d / len, x0 = a[0] + (b[0] - a[0]) * t, z0 = a[1] + (b[1] - a[1]) * t;
+        const k = 2.6 / Math.max(1, Math.hypot(cx - x0, cz - z0)), x = x0 + (cx - x0) * k, z = z0 + (cz - z0) * k;
+        if (!roomy(x, z, 0.9) || !clear(x, z, 1)) continue;
+        if (exotic && rand() < 0.45) out.ferns.push({ x, z, s: 0.8 + rand() * 0.6, rot: rand() * 6.28 });
+        else out.bushes.push({ x, z, s: 0.8 + rand() * 0.5, c: Math.floor(rand() * 3) });
+        take(x, z, 1);
+      }
+    }
+    // winter flower beds on the lawns between the path and the middle
+    for (let n = 0, tries = 0; tries < 60 && n < (area > 800 ? 3 : 1); tries++) {
+      const a = along(loop, rand() * L), k = 0.25 + rand() * 0.3, x = a.x + (cx - a.x) * k, z = a.z + (cz - a.z) * k;
+      if (!roomy(x, z, 2.2) || !clear(x, z, 2.4)) continue;
+      out.beds.push({ x, z, rot: rand() * 3.14 }); take(x, z, 2.4); n++;
+    }
+    // a duck pond in the middle of the big parks
+
+    // name board just inside, at the corner nearest a road
+    let best = null;
+    const edgePts = [];
+    for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < len; d += 3) edgePts.push([a[0] + (b[0] - a[0]) * d / len, a[1] + (b[1] - a[1]) * d / len]); }
+    for (const [x, z] of edgePts) for (let a = 0; a < 8; a++) {
+      const k = g.idx(x + Math.cos(a * 0.785) * 5, z + Math.sin(a * 0.785) * 5);
+      if (k >= 0 && (g.type[k] === T.ROAD || g.type[k] === T.PATH)) {
+        const sx = x + (cx - x) * (2.5 / Math.hypot(cx - x, cz - z)), sz = z + (cz - z) * (2.5 / Math.hypot(cx - x, cz - z));
+        if (!best && roomy(sx, sz, 0.6) && clear(sx, sz, 1)) best = { x: sx, z: sz, rot: Math.atan2(x - cx, z - cz), name: p.name.replace(/Garden$/, 'Gardens') };
+      }
+    }
+    if (best) { out.signs.push(best); take(best.x, best.z, 1); }
+  }
+  for (const b of out.benches) g.block({ rect: [b.x, b.z, 1.8, 0.7, b.rot], low: true });
+  for (const o of out.lamps) g.block({ circle: [o.x, o.z, 0.2] });
+  for (const o of out.bushes) g.block({ circle: [o.x, o.z, 0.8 * o.s], low: true });
+  for (const o of out.ferns) g.block({ circle: [o.x, o.z, 0.3] });
+  for (const o of out.beds) g.block({ rect: [o.x, o.z, 4, 2.4, o.rot], low: true });
+  for (const o of out.ponds) g.block({ circle: [o.x, o.z, o.r + 0.4], low: true });
+  for (const o of out.signs) g.block({ rect: [o.x, o.z, 1.8, 0.3, o.rot] });
+  return out;
+}
