@@ -72,6 +72,9 @@ export function buildTerrain(MAP, extra = {}) {
   const isLand = (k) => type[k] !== T.SEA;
   fillPoly(MAP.land, (k) => { type[k] = T.LAND; });
   for (const b of MAP.beaches) fillPoly(b.poly, (k) => { type[k] = T.BEACH; });
+  // A road that overhangs the shore stands on a bit of made ground, not in the sea.
+  const made = new Uint8Array(N);
+  for (const r of MAP.roads) stroke(r.n.map((i) => MAP.nodes[i]), r.w + 2.6, (k) => { if (type[k] === T.SEA) { type[k] = T.LAND; made[k] = 1; } });
   for (const p of MAP.parks) fillPoly(p.poly, (k) => { if (type[k] === T.LAND) type[k] = T.PARK; });
   const roadW = (r) => r.w;
   for (const r of MAP.roads) stroke(r.n.map((i) => MAP.nodes[i]), roadW(r), (k) => { if (isLand(k) && type[k] !== T.BEACH) type[k] = T.ROAD; });
@@ -94,6 +97,8 @@ export function buildTerrain(MAP, extra = {}) {
   const landPoly = new Uint8Array(N);
   fillPoly(MAP.land, (k) => { landPoly[k] = 1; });
   for (const b of MAP.beaches) fillPoly(b.poly, (k) => { landPoly[k] = 1; });
+  for (let k = 0; k < N; k++) if (made[k]) landPoly[k] = 1;
+  g.onLand = landPoly;
   for (let k = 0; k < N; k++) if (type[k] === T.PIER && !landPoly[k]) g.seaUnder[k] = 1;
   const dSea = chamfer(W, H, (k) => seaLike(k));          // metres from the nearest sea
   const dLand = chamfer(W, H, (k) => landPoly[k] === 1);  // metres from the nearest land

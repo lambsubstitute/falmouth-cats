@@ -63,3 +63,10 @@ test('low fences and sea walls block walking but not the camera', () => {
   assert.equal(g.walkable(LM.pen.x - LM.pen.w / 2, LM.pen.z), false);
   assert.equal(g.blocked[g.idx(LM.hq.x, LM.hq.z)], 1);
 });
+
+test('no road runs into the sea', () => {
+  for (const r of W.MAP.roads) {
+    const wet = [...walkLine(r.n.map((i) => W.MAP.nodes[i]))].filter(([x, z]) => g.typeAt(x, z) === T.SEA);
+    assert.equal(wet.length, 0, `${r.name || 'unnamed road'} is in the sea at ${JSON.stringify(wet[0])}`);
+  }
+});

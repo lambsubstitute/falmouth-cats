@@ -279,6 +279,10 @@ function drawMap(cv, big) {
   const X = (x) => ox + x * s, Z = (z) => oz + z * s;
   c.save(); c.beginPath(); c.roundRect(0, 0, w, h, big ? 18 : 14); c.clip();
   c.fillStyle = '#4a9ad6'; c.fillRect(0, 0, w, h);
+  // the countryside off the western edge, so it doesn't look like open sea
+  c.fillStyle = '#9fd07a'; c.beginPath();
+  COUNTRY(x0, z0, z1).forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z))));
+  c.closePath(); c.fill();
   c.drawImage(mapBase, X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s);
   if (big) {
     c.font = `800 ${Math.max(11, s * 9)}px 'Baloo 2', sans-serif`; c.textAlign = 'center'; c.fillStyle = '#2b2140';
@@ -315,6 +319,9 @@ function drawMap(cv, big) {
   c.restore();
   c.restore();
 }
+
+// The coast either side of the country scenery (same lines as country.js).
+const COUNTRY = (x0, z0, z1) => [[-240, z0 + 1], [-460, z0 - 399], [x0 - 900, z0 - 399], [x0 - 900, z1 + 430], [x0, z1 + 25], [-300, z1], [x0 + 1, z1 - 1], [x0 + 1, z0 + 1]];
 
 // ---------- album ----------
 const thumbs = {};
@@ -452,15 +459,47 @@ function handleEvents() {
   }
 }
 
+// ---------- the title: the family and a few cats lined up outside the HQ ----------
+const titleCats = [], titleLook = new THREE.Vector3();
+const TITLE = { x: HQ.door[0] - 1, z: HQ.door[1] - 2.6 };
+function poseTitle(dt) {
+  const g = W.terrain;
+  if (!titleCats.length) for (const [kind, dx] of [['ginger', -1.5], ['tuxedo', 0.1], ['calico', 1.6]]) {
+    const model = makeCat(KIND[kind] ? kind : KINDS[titleCats.length].id, 0.3 + titleCats.length * 0.2);
+    const x = TITLE.x + dx, z = TITLE.z - 1.5;
+    model.root.position.set(x, g.heightAt(x, z), z); model.root.rotation.y = Math.PI;
+    scene.add(model.root); titleCats.push(model);
+  }
+  for (const c of titleCats) c.update(dt, 0, false);
+  people.forEach((p, i) => {
+    const x = TITLE.x - (i - 2) * 1.5, z = TITLE.z - (i === rescue.player ? 0.7 : 0);
+    p.tx = (p.tx ?? x) + (x - (p.tx ?? x)) * (1 - Math.exp(-dt * 8));
+    p.tz = (p.tz ?? z) + (z - (p.tz ?? z)) * (1 - Math.exp(-dt * 8));
+    p.model.root.position.set(p.tx, g.heightAt(p.tx, p.tz), p.tz);
+    p.model.root.rotation.y = Math.PI; p.model.root.visible = true; p.model.tag.visible = false;
+  });
+}
+function aimTitle() {
+  // frame the row of five whatever the screen shape, with a slow sway
+  const half = Math.tan((camera.fov / 2) * Math.PI / 180), d = Math.max(9, 4.6 / (half * camera.aspect) + 1.5);
+  const y = W.terrain.heightAt(TITLE.x, TITLE.z), a = Math.sin(t * 0.25) * 0.14;
+  titleLook.set(TITLE.x, y + 1.2, TITLE.z);
+  camSmooth.set(TITLE.x + Math.sin(a) * d, y + 1.2 + d * 0.16, TITLE.z - Math.cos(a) * d);
+}
+
 // ---------- start ----------
 $('btn-start').onclick = () => {
   $('title').classList.add('hide');
   document.body.classList.remove('title');
   state = 'play';
+  for (const c of titleCats) scene.remove(c.root);
+  // carry on from where the title left everyone, seen from the same side
+  rescue.carriers.forEach((c, i) => { const p = people[i]; if (W.terrain.roomy(p.tx, p.tz, 0.4)) { c.x = p.tx; c.z = p.tz; c.heading = Math.PI; p.h = Math.PI; } });
+  flyT = 1.2;
   if (COARSE) document.body.classList.add('touch');
   audio();
   const me = rescue.me;
-  yaw = Math.atan2(me.x - HQ.x, me.z - HQ.z) + 0.4;
+  yaw = Math.PI; pitch = 0.3;
   showBanner(`You're ${me.name}`, 'Find the cats and bring them to the HQ!', 3200);
   setTimeout(() => $('hint').classList.add('fade'), 15000);
 };
@@ -558,7 +597,7 @@ function frame(now) {
     } else me.speedNow *= 0.8;
     me.moving = speed;
   }
-  if (state !== 'modal') rescue.update(dt);
+  if (state === 'play') rescue.update(dt);
   handleEvents();
 
   // ---- family figures ----
@@ -592,6 +631,7 @@ function frame(now) {
       v.model.update(dt, v.speed, false);
     });
   });
+  if (state === 'title') poseTitle(dt);
   // waiting cats: idle animation, and turn to look at anyone near
   for (const cat of rescue.cats) if (cat.state === 'free') {
     const v = catView(cat);
@@ -626,7 +666,6 @@ function frame(now) {
   }
 
   // ---- camera ----
-  if (state === 'title') yaw += dt * 0.1;
   const py = g.heightAt(me.x, me.z) + 1.7, want = state === 'title' ? 22 : camDist;
   // A wall right behind? First tilt up a little to look over low things (huts, shelters);
   // if that isn't enough, swing round along the wall so you can still see yourself.
@@ -654,9 +693,10 @@ function frame(now) {
   flyT = Math.max(0, flyT - dt);
   if (camSmooth.lengthSq() === 0 || (flyT === 0 && camSmooth.distanceToSquared(camWant) > 900)) camSmooth.copy(camWant);
   camSmooth.lerp(camWant, 1 - Math.exp(-dt * (flyT > 0 ? 4 : 10)));
+  if (state === 'title') aimTitle();
   camera.position.copy(camSmooth);
   tmp.set(me.x, py - 0.2, me.z);
-  camera.lookAt(tmp);
+  if (state === 'title') camera.lookAt(titleLook); else camera.lookAt(tmp);
   aimSun(tmp);
   snow.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
   const sp3 = snowGeo.attributes.position.array;
@@ -702,6 +742,7 @@ async function boot() {
   try {
     await Promise.race([Promise.all([document.fonts.load("800 40px 'Baloo 2'"), document.fonts.load("700 40px Caveat")]), new Promise((r) => setTimeout(r, 2500))]);
   } catch { /* fonts are optional */ }
+  if (COARSE) document.body.classList.add('touch');
   W = setupWorld();
   world = buildWorld(scene, W);
   rescue = makeRescue({ terrain: W.terrain, nav: W.nav, hq: HQ, start: START, stats: save.stats });

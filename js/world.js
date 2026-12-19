@@ -2,9 +2,9 @@
 // trees, Christmas lights and the far shores. Landmarks come from landmarks.js.
 import * as THREE from 'three';
 import { mat, canvasTex, texMat } from './kit.js';
-import { Merger, VC, U } from './merge.js';
+import { Merger, VC, U, SNOW, SNOWY } from './merge.js';
 import { T, RES, WATER_Y, PIER_Y } from './terrain.js';
-import { along, pathLength, rng, inPoly } from './geom.js';
+import { along, pathLength, rng, inPoly, smooth } from './geom.js';
 import { PATHS, LIGHT_STREETS, SHOP_STREETS, DOCKS } from './sights.js';
 import { buildLandmarks } from './landmarks.js';
 import { SHOP_NAMES, SEAFRONT } from './town.js';
@@ -32,7 +32,7 @@ class Chunks {
   constructor(size = 110) { this.size = size; this.map = new Map(); }
   at(x, z) {
     const k = `${Math.floor(x / this.size)},${Math.floor(z / this.size)}`;
-    if (!this.map.has(k)) this.map.set(k, new Merger());
+    if (!this.map.has(k)) { const m = new Merger(); m.snowOn = SNOWY; this.map.set(k, m); }
     return this.map.get(k);
   }
   addTo(scene, material = VC, shadow = true) {
@@ -106,38 +106,68 @@ export function buildWorld(scene, W) {
     const c = new THREE.Color(), tmp = new THREE.Color();
     const cols = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, new THREE.Color(v)]));
     // the town centre is paved: either side of the shopping streets, and the Moor
-    const paved = new Uint8Array(nx * nz), sp = step * RES, x0 = g.cx(0), z0 = g.cz(0);
+    const paved = new Float32Array(nx * nz), sp = step * RES, x0 = g.cx(0), z0 = g.cz(0);
     const pave = (x, z, r) => {
       for (let j = Math.max(0, Math.floor((z - r - z0) / sp)); j <= Math.min(nz - 1, Math.ceil((z + r - z0) / sp)); j++)
         for (let i = Math.max(0, Math.floor((x - r - x0) / sp)); i <= Math.min(nx - 1, Math.ceil((x + r - x0) / sp)); i++)
-          if ((x0 + i * sp - x) ** 2 + (z0 + j * sp - z) ** 2 < r * r) paved[j * nx + i] = 1;
+          paved[j * nx + i] = Math.max(paved[j * nx + i], 1 - smooth(r - 2.2, r, Math.hypot(x0 + i * sp - x, z0 + j * sp - z)));
     };
     for (const r of MAP.roads) if (SHOP_STREETS.has(r.name)) {
       const pts = r.n.map((i) => MAP.nodes[i]), L = pathLength(pts);
       for (let s2 = 0; s2 <= L; s2 += 1.5) { const a = along(pts, s2); pave(a.x, a.z, r.w / 2 + 7); }
     }
     pave(-213, -160, 24);
+    // bare ground under the trees, where the snow hasn't reached
+    const under = new Float32Array(nx * nz);
+    for (const t of trees) if (t.kind !== 'palm') {
+      const ci = (t.x - x0) / sp, cj = (t.z - z0) / sp, r = (t.kind === 'monterey' ? 3 : 2.2) * t.s;
+      for (let j = Math.max(0, Math.floor(cj - 2)); j <= Math.min(nz - 1, cj + 3); j++) for (let i = Math.max(0, Math.floor(ci - 2)); i <= Math.min(nx - 1, ci + 3); i++)
+        under[j * nx + i] = Math.max(under[j * nx + i], 1 - smooth(r * 0.5, r * 1.3, Math.hypot(i - ci, j - cj) * sp));
+    }
+    // Which side of the shore a grid corner is on, and how far from it (land is positive).
+    const shore = (k) => g.dSea[k] - g.dLand[k];
+    const cliffy = (t) => t !== T.BEACH && t !== T.POND;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const gi = i * step, gj = j * step, k = gj * g.W + gi, v = j * nx + i;
       const y = g.h[k];
-      pos[v * 3] = g.cx(gi); pos[v * 3 + 1] = y; pos[v * 3 + 2] = g.cz(gj);
-      const t = g.type[k];
+      const t = g.type[k], onLand = g.onLand[k] === 1;
+      let px = g.cx(gi), pz = g.cz(gj);
+      // Corners next to the shore slide onto it, so the coast follows the map's line
+      // instead of going in two-metre steps.
+      let rim = false;
+      if (cliffy(t) && gi >= step && gj >= step && gi + step < g.W && gj + step < g.H) {
+        // (the last two are the corners the triangles' long edges join it to)
+        for (const n of [k - step, k + step, k - step * g.W, k + step * g.W, k - step * g.W + step, k + step * g.W - step]) if ((g.onLand[n] === 1) !== onLand && cliffy(g.type[n])) rim = true;
+        if (rim) {
+          const s = shore(k), dx = shore(k + 2) - shore(k - 2), dz = shore(k + 2 * g.W) - shore(k - 2 * g.W), l = Math.hypot(dx, dz);
+          const go = onLand ? s - 0.3 : Math.max(0, s + 0.5);
+          if (l > 0.3 && Math.abs(go) < 3.2) { px -= dx / l * go; pz -= dz / l * go; }
+        }
+      }
+      pos[v * 3] = px; pos[v * 3 + 1] = y; pos[v * 3 + 2] = pz;
       // steepness from the neighbours: cliffs are rock
-      const kr = gj * g.W + Math.min(g.W - 1, gi + step), kd = Math.min(g.H - 1, gj + step) * g.W + gi;
-      const steep = Math.max(Math.abs(g.h[kr] - y), Math.abs(g.h[kd] - y)) / (step * RES);
+      let steep = 0;
+      for (const [a, b] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+        const ii = Math.min(g.W - 1, Math.max(0, gi + a)), jj = Math.min(g.H - 1, Math.max(0, gj + b)), kk = jj * g.W + ii;
+        if (g.onLand[kk] === g.onLand[k]) steep = Math.max(steep, Math.abs(g.h[kk] - y) / (step * RES));
+      }
+      // how thick the snow lies here: drifts, thin patches, and none on the trodden or steep bits
+      const nse = Math.sin(px * 0.21 + pz * 0.13) + Math.sin(px * 0.09 - pz * 0.17 + 1.7) + 0.7 * Math.sin(px * 0.47 + 2 * Math.sin(pz * 0.31));
+      const lie = (0.95 - 0.55 * smooth(1.35, 2.3, nse)) * (1 - 0.72 * under[v]);
+      const snowy = (k2) => c.lerp(tmp.copy(SNOW).offsetHSL(0, 0, nse * 0.008), k2);
       if (t === T.SEA || (t === T.PIER && g.seaUnder[k])) {
         c.copy(cols.seabed).lerp(cols.deep, Math.min(1, Math.max(0, (-y - 0.8) / 2.6)));
       } else if (t === T.BEACH) {
         c.copy(cols.sand).lerp(cols.wetsand, Math.max(0, Math.min(1, (0.1 - y) / 0.6)));
-      } else if (t === T.PARK) c.copy(cols.park);
+      } else if (t === T.PARK) { c.copy(cols.park); snowy(lie); }
       else if (t === T.PIER) c.copy(cols.quay);
       else if (t === T.POND) c.copy(cols.seabed);
-      else if (inPoly(g.cx(gi), g.cz(gj), DOCKS) && g.dSea[k] < 70) c.copy(cols.concrete);
-      else if (paved[v] && t !== T.SEA) c.copy(cols.paving).offsetHSL(0, 0, ((i + j) % 2) * 0.02);
-      else c.copy(cols.grass);
+      else if (inPoly(g.cx(gi), g.cz(gj), DOCKS) && g.dSea[k] < 70) { c.copy(cols.concrete); snowy(0.3 * smooth(-0.6, 1.4, nse)); }
+      else { c.copy(cols.grass); snowy(lie); if (paved[v]) c.lerp(cols.paving, paved[v] * (1 - 0.2 * smooth(0.6, 2, nse))); }
       if (steep > 0.6 && t !== T.PIER) c.lerp(cols.rock, Math.min(1, (steep - 0.6) * 1.2));
+      if (rim) c.lerp(cols.rock, onLand ? 0.75 : 0.9);
       // a little variety so big lawns don't look flat
-      const n = (Math.sin(gi * 0.13 + gj * 0.07) + Math.sin(gi * 0.05 - gj * 0.11)) * 0.025;
+      const n = (Math.sin(gi * 0.13 + gj * 0.07) + Math.sin(gi * 0.05 - gj * 0.11)) * 0.01;
       tmp.copy(c).offsetHSL(0, 0, n);
       colr[v * 3] = tmp.r; colr[v * 3 + 1] = tmp.g; colr[v * 3 + 2] = tmp.b;
     }
@@ -382,7 +412,7 @@ export function buildWorld(scene, W) {
 
   // ---------- hedge round the map edge ----------
   {
-    const M = new Merger();
+    const M = new Merger(); M.snowOn = SNOWY;
     const edge = (x, z) => g.typeAt(x, z) !== T.SEA && g.typeAt(x, z) !== T.BEACH;
     const run = (x0, z0, x1, z1) => {
       const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 3);
@@ -620,6 +650,9 @@ function house(M, h, R, D) {
   const rh = Math.min(3.2, d * 0.38);
   M.gable(w + 0.5, rh, d + 0.7, h.roof, 0, h.h, 0);
   D.box(w + 0.5, 0.14, 0.22, dark(h.roof, 0.25), 0, h.h + rh - 0.06, 0);          // ridge tiles
+  // snow on the roof, slipped back from the eaves by a different amount on each house
+  const lie = 0.72 + (h.seed * 7.3 % 1) * 0.22, ice = '#' + SNOW.getHexString();
+  M.gable(w + 0.2, rh * lie, (d + 0.7) * lie, ice, 0, h.h + rh * (1 - lie) + 0.1, 0);
   for (const side of [1, -1]) D.box(w + 0.5, 0.14, 0.16, '#3a3d44', 0, h.h - 0.08, side * (d / 2 + 0.3));   // gutters
   D.box(0.1, h.h, 0.1, '#3a3d44', (h.seed < 0.5 ? 1 : -1) * (w / 2 - 0.12), 0, d / 2 + 0.1);                 // downpipe
   if (h.chimney) {
@@ -634,6 +667,7 @@ function house(M, h, R, D) {
     const dz = d / 2 - 0.2 - rh * 0.45;
     M.box(1.6, 1.3, 1.6, h.color, 0, h.h + rh * 0.12, dz);
     M.gable(1.9, 0.7, 1.9, h.roof, 0, h.h + rh * 0.12 + 1.3, dz);
+    M.gable(1.7, 0.6, 1.62, ice, 0, h.h + rh * 0.12 + 1.46, dz);
     M.box(1.0, 0.85, 0.1, h.trim, 0, h.h + rh * 0.12 + 0.25, dz + 0.8);
     M.box(0.8, 0.7, 0.12, '#3c5f86', 0, h.h + rh * 0.12 + 0.32, dz + 0.81);
   }
@@ -857,7 +891,7 @@ function treeMeshes(g, trees) {
   for (const [kind, build] of Object.entries(kinds)) {
     const list = trees.filter((t) => t.kind === kind);
     if (!list.length) continue;
-    const M = new Merger(); build(M);
+    const M = new Merger(); M.snowOn = SNOWY; build(M);
     const geo = M.geometry();
     // one instanced mesh per 160 m tile, so off-screen trees are skipped
     const tiles = new Map();
@@ -886,7 +920,7 @@ function farShores() {
   // Flushing and Trefusis, across the harbour to the north: from photos, rows of
   // colourful terraces stepping up a green hill above a stone quay
   const north = [[-420, -420, 120, 28], [-260, -380, 110, 22], [-110, -390, 100, 18], [40, -420, 120, 26], [190, -470, 140, 30], [-560, -330, 120, 34]];
-  hills(north, '#7fba63');
+  hills(north, '#bdd0cc');
   const hillY = (x, z) => Math.max(-1, ...north.map(([hx, hz, r, h]) => { const d2 = ((x - hx) ** 2 + (z - hz) ** 2) / (r * r); return d2 < 1 ? -1 + h * Math.sqrt(1 - d2) : -1; }));
   const R = rng(9), FLUSH = ['#ffffff', '#cfe0ea', '#f4d3d3', '#f6e7a8', '#d7ecd9', '#9fb7cf', '#f7f5ef', '#e8d6f0', '#f3c9a7'];
   M.box(420, 2.2, 3, '#a39b8c', -150, -1.6, -292);                     // the quay wall along the water
@@ -898,7 +932,7 @@ function farShores() {
       for (let i = 0; i < n && x < 70; i++) {
         const w = 3.6 + R() * 1.2, h = 5.5 + R() * 2, z = z0 - R() * 2, y = hillY(x, z) - 0.5;
         M.box(w, h, 6, FLUSH[Math.floor(R() * FLUSH.length)], x, y, z);
-        M.gable(w + 0.1, 1.8, 6.6, R() < 0.8 ? '#4f5866' : '#6b5f58', x, y + h, z);
+        M.gable(w + 0.1, 1.8, 6.6, R() < 0.8 ? '#4f5866' : '#6b5f58', x, y + h, z); M.gable(w, 1.5, 5.5, '#d2deee', x, y + h + 0.45, z);
         for (const fy of [1.3, h - 2]) for (const fx of [-0.8, 0.8]) M.box(0.7, 1, 0.1, '#3c5f86', x + fx * (w / 3.6), y + fy, z + 3.02);
         x += w;
       }
@@ -906,7 +940,7 @@ function farShores() {
     }
   }
   // the Roseland across the bay, with St Anthony lighthouse on its point
-  hills([[620, -200, 160, 40], [700, 40, 170, 46], [720, 260, 140, 34], [560, -380, 160, 38], [880, 120, 200, 60]], '#86c06a');
+  hills([[620, -200, 160, 40], [700, 40, 170, 46], [720, 260, 140, 34], [560, -380, 160, 38], [880, 120, 200, 60]], '#c4d5d4');
   M.cyl(3, 3.4, 12, '#ffffff', 600, 4, 300, 12);
   M.cyl(3.6, 3.6, 1, '#2b2b33', 600, 16, 300, 12);
   M.cyl(2.4, 2.4, 3, '#ffe9a0', 600, 17, 300, 12);

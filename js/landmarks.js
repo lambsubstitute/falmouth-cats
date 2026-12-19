@@ -3,7 +3,7 @@
 // and cranes. Positions come from solids.js, so they match what is solid.
 import * as THREE from 'three';
 import { mat, glow, canvasTex, texMat, FONT } from './kit.js';
-import { Merger, VC, U } from './merge.js';
+import { Merger, VC, U, SNOWY } from './merge.js';
 import { LM, castleWallPieces, GATES } from './solids.js';
 import { POND, DOCKS, PATHS } from './sights.js';
 import { T, PIER_Y, WATER_Y } from './terrain.js';
@@ -84,7 +84,7 @@ function flag(kind = 'piran') {
 
 export function buildLandmarks(scene, W) {
   const g = W.terrain;
-  const M = new Merger(160);
+  const M = new Merger(160); M.snowOn = SNOWY;
   const flags = [], bobbers = [], spinners = [], puffs = [];
   // Christmas bulbs, in two sets that take turns to glow. They share the landmark frames,
   // so push and pop them along with M (lit()).
@@ -126,6 +126,7 @@ export function buildLandmarks(scene, W) {
     for (let i = 0; i < 9; i++) M.box(0.08, 3.4, o.d + 0.05, '#c98446', -o.w / 2 + 0.5 + i * 0.9, 0.2, 0);
     M.box(o.w + 0.3, 0.5, o.d + 0.3, '#8c6a4a');
     M.gable(o.w + 1.2, 2.2, o.d + 1.6, '#d8403f', 0, 3.6, 0);
+    M.gable(o.w + 0.9, 1.1, (o.d + 1.6) / 2, '#d2deee', 0, 4.82, 0);   // snow along the ridge
     M.box(1.8, 2.5, 0.2, '#5b3a26', 0, 0.3, o.d / 2);           // door
     M.box(2.2, 0.06, 1.2, '#7ac1e8', 0, 0.3, o.d / 2 + 0.8);     // welcome mat
     for (const x of [-2.7, 2.7]) { M.box(1.4, 1.2, 0.15, '#ffffff', x, 1.6, o.d / 2); M.box(1.2, 1.0, 0.2, '#9fd2ef', x, 1.7, o.d / 2); }
@@ -671,12 +672,15 @@ export function buildLandmarks(scene, W) {
     const y = gy(o.x, o.z) - 0.05, WOOD = ['#a0703a', '#8a5a30', '#b07a44'][i % 3];
     lit(o.x, y, o.z, o.rot);
     M.box(o.w + 0.2, 0.2, o.d + 0.2, '#6b4a30', 0, 0, 0);
-    M.box(o.w, 2.4, 0.15, WOOD, 0, 0.2, -o.d / 2 + 0.08);                     // back
-    for (const sx of [-1, 1]) M.box(0.15, 2.4, o.d, WOOD, sx * (o.w / 2 - 0.08), 0.2, 0);
-    for (let k = 0; k < 6; k++) M.box(o.w + 0.02, 0.04, 0.17, '#' + new THREE.Color(WOOD).multiplyScalar(0.8).getHexString(), 0, 0.5 + k * 0.38, -o.d / 2 + 0.08);   // plank lines
+    // walls stop at the eaves; the ends rise to the ridge under the slope of the roof
+    const SL = Math.tan(0.6), ridge = 2.62 + (o.w / 4 + 0.05) * SL, eave = ridge - (o.w / 2) * SL - 0.04;
+    M.box(o.w, eave - 0.2, 0.15, WOOD, 0, 0.2, -o.d / 2 + 0.08);               // back
+    for (const sz of [-1, 1]) M.gable(0.15, ridge - eave - 0.06, o.w - 0.04, WOOD, 0, eave, sz * (o.d / 2 - 0.08), Math.PI / 2);
+    for (const sx of [-1, 1]) M.box(0.15, eave - 0.2, o.d, WOOD, sx * (o.w / 2 - 0.08), 0.2, 0);
+    for (let k = 0; k < 4; k++) M.box(o.w + 0.02, 0.04, 0.17, '#' + new THREE.Color(WOOD).multiplyScalar(0.8).getHexString(), 0, 0.5 + k * 0.38, -o.d / 2 + 0.08);   // plank lines
     M.box(o.w - 0.2, 1.0, 0.5, WOOD, 0, 0.2, o.d / 2 - 0.3);                   // counter
     M.box(o.w - 0.1, 0.08, 0.7, '#d9c09a', 0, 1.2, o.d / 2 - 0.25);
-    M.box(o.w - 0.3, 0.5, 0.06, '#e8436f', 0, 2.1, o.d / 2 - 0.05);            // valance over the hatch
+    M.box(o.w - 0.3, 0.3, 0.06, '#e8436f', 0, eave - 0.24, o.d / 2 - 0.02);            // valance over the hatch
     // roof, with snow on it
     for (const sx of [-1, 1]) {
       M.add(U.box(), '#5a3e2c', sx * (o.w / 4 + 0.05), 2.6, 0.1, [0, 0, -sx * 0.6], [o.w / 2 + 0.6, 0.12, o.d + 0.9]);
@@ -692,10 +696,10 @@ export function buildLandmarks(scene, W) {
       else M.box(0.25, 0.2 + (k % 2) * 0.1, 0.22, c, gx, 1.28, o.d / 2 - 0.25);
     }
     // lights along the front of the roof, and a lantern
-    string([-o.w / 2 - 0.3, 2.35, o.d / 2 + 0.5], [o.w / 2 + 0.3, 2.35, o.d / 2 + 0.5], 8, 0.15);
-    M.box(0.2, 0.3, 0.2, '#1e1e24', o.w / 2 - 0.2, 1.95, o.d / 2 + 0.1); M.box(0.15, 0.2, 0.15, '#fff1b8', o.w / 2 - 0.2, 2.0, o.d / 2 + 0.1);
+    for (const sx of [-1, 1]) string([sx * (o.w / 2 + 0.2), eave - 0.06, o.d / 2 + 0.62], [0, ridge + 0.1, o.d / 2 + 0.62], 5, 0);
+    M.box(0.2, 0.3, 0.2, '#1e1e24', o.w / 2 - 0.2, eave - 0.45, o.d / 2 + 0.1); M.box(0.15, 0.2, 0.15, '#fff1b8', o.w / 2 - 0.2, eave - 0.4, o.d / 2 + 0.12);
     unlit();
-    add(frame(o, y, sign(o.name, { w: 2.4, h: 0.45, bg: '#7a2e2e', font: 54 }), 0, 2.85, o.d / 2 + 0.52));
+    add(frame(o, y, sign(o.name, { w: 2.4, h: 0.45, bg: '#7a2e2e', font: 54 }), 0, 2.62, o.d / 2 + 0.7));
   }
 
   // ---------- parks and gardens: paths, benches, lamps, hydrangeas, ferns, beds, ponds ----------

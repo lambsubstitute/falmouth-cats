@@ -3,7 +3,7 @@
 // tower, a wind turbine, sheep and cows, and the roads carrying on out of town.
 // None of it can be walked on: it is scenery seen over the edge hedge.
 import * as THREE from 'three';
-import { Merger, VC, U } from './merge.js';
+import { Merger, VC, U, SNOW, SNOWY } from './merge.js';
 import { T, WATER_Y } from './terrain.js';
 import { rng } from './geom.js';
 import { canvasTex, texMat } from './kit.js';
@@ -44,7 +44,7 @@ export function countryside(scene, MAP, g, updaters) {
       const mid = inland(x + S / 2, z + S / 2), o = outside(x + S / 2, z + S / 2);
       if (o <= 0) return;
       if (mid < 6) c.set(mid < 0 ? '#c9b27a' : '#ecd9a0');           // sand down at the shore
-      else c.set(fieldCol(fieldOf(x + S / 2, z + S / 2))).offsetHSL(0, 0, (hash(x, z) - 0.5) * 0.03);
+      else { const fc = fieldCol(fieldOf(x + S / 2, z + S / 2)); c.set(fc).lerp(SNOW, fc === '#a88a64' ? 0.5 : fc === '#d8c98e' ? 0.6 : 0.82 + (hash(x, z) - 0.5) * 0.12); }
       const P = [[x, ys[0], z], [x, ys[2], z + S], [x + S, ys[1], z], [x + S, ys[1], z], [x, ys[2], z + S], [x + S, ys[3], z + S]];
       for (const p of P) { pos.push(...p); col.push(c.r, c.g, c.b); }
     };
@@ -71,7 +71,7 @@ export function countryside(scene, MAP, g, updaters) {
     }
   }
 
-  const M = new Merger(160), R = rng(808);
+  const M = new Merger(160), R = rng(808); M.snowOn = SNOWY;
   const okSpot = (x, z, pad = 0) => inRegion(x, z) && outside(x, z) > pad && inland(x, z) > 10;
   // ---------- hedgerows round the fields, with trees growing out of them ----------
   for (let row = -40; row < 40; row++) for (let s = -900; s < 900; s += 6) {
