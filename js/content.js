@@ -4,7 +4,7 @@
 // guess; swap in the real message before Christmas.
 export const ENDING = {
   title: 'Every cat in Falmouth is safe!',
-  body: 'You found every kind of cat, from the Pirate Cat at Pendennis Castle to Santa Paws himself.\nThe Cat Rescue HQ is full of purring, and Falmouth is ready for Christmas.\n\nHappy Christmas, Susie, Steve, Lucy, Sophie and Alex!',
+  body: 'You found every kind of cat, from the Pirate Cat at Pendennis Castle to Santa Paws himself.\nThe Cat Rescue HQ is full of purring, and Falmouth is ready for Christmas.\n\nHappy Christmas, Susie, Steve, Lucie, Sophie and Alex!',
   signoff: 'Love from Jen and Beef xx',
 };
 

@@ -48,7 +48,7 @@ test('sights are on the map', () => {
 test('the album has 23 kinds, and the family has five', () => {
   assert.equal(KINDS.length, 23);
   assert.equal(new Set(KINDS.map((k) => k.id)).size, 23);
-  assert.deepEqual(FAMILY.map((f) => f.name), ['Susie', 'Steve', 'Lucy', 'Sophie', 'Alex']);
+  assert.deepEqual(FAMILY.map((f) => f.name), ['Susie', 'Steve', 'Lucie', 'Sophie', 'Alex']);
 });
 
 test('Falmouth has a town in it', () => {
