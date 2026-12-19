@@ -263,3 +263,17 @@ test('a page from an old version is told to refresh', () => {
   T.hub.message({ data: {}, send: (t) => got.push(JSON.parse(t)) }, '{"t":"hi","v":0}');
   assert.deepEqual(got, [{ t: 'old' }]);
 });
+
+test('everyone is told when someone loses the connection and when they return', () => {
+  const T = makeTown(), a = T.phone(), b = T.phone();
+  a.play(3); b.play(1); b.g.events.length = 0;
+  a.sock.close(); a.sock.onclose({ code: 4004 });       // cut off, or moved on from an old town
+  T.run(0.2);
+  assert.deepEqual(b.g.events.map((e) => [e.type, e.who]), [['dropped', 3]]);
+  b.g.events.length = 0;
+  a.g.retry();                                          // "Try now", without waiting for the next go
+  T.run(0.5);
+  assert.equal(a.g.link, 'open');
+  assert.ok(a.g.joined);
+  assert.deepEqual(b.g.events.map((e) => [e.type, e.who]), [['back', 3]]);
+});

@@ -61,8 +61,12 @@
   .who.busy::after { content: 'playing'; position: absolute; left: 50%; top: -11px; transform: translateX(-50%); background: #2f9e5b; color: #fff; border: 2px solid #fff; border-radius: 999px; padding: 1px 7px; font-size: 11px; }
   #btn-give { position: absolute; bottom: 168px; left: 50%; transform: translateX(-50%); display: none; pointer-events: auto; white-space: nowrap; }
   #btn-give.show { display: block; }
-  #linkpill { top: 68px; left: 50%; transform: translateX(-50%); display: none; white-space: nowrap; background: #ffe9a8; }
-  #linkpill.show { display: block; }
+  #cutoff { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); display: none; width: min(360px, calc(100% - 40px)); box-sizing: border-box; padding: 14px 18px; border-radius: 20px; background: #ffe9a8; color: var(--ink); text-align: center; font-size: 16px; line-height: 1.3; box-shadow: var(--shadow); pointer-events: auto; }
+  #cutoff.show { display: block; }
+  #cutoff b { display: block; font-size: 21px; margin-bottom: 4px; }
+  #cutoff button { margin-top: 10px; font-size: 16px; padding: 6px 20px; }
+  #testcopy { display: none; position: fixed; z-index: 30; right: 0; top: 50%; transform-origin: 100% 100%; transform: rotate(-90deg) translate(50%, 0); padding: 2px 12px; background: #2b2140; color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; white-space: nowrap; }
+  body.testcopy #testcopy { display: block; }
   body.town .solo, body:not(.town) .town { display: none; }
 
   #joy { position: absolute; display: none; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(255,255,255,.25); border: 3px solid rgba(255,255,255,.6); }
@@ -166,11 +170,12 @@
   <div id="hint" class="pill"><span class="keys">WASD / arrows to walk · Shift to run · drag to look · <span class="solo">1 to 5 to swap who you are</span><span class="town">1 to 5 to find someone</span></span><span class="touchy">Left thumb to walk · drag the right side to look · <span class="solo">tap a face to swap</span><span class="town">tap a face to find them</span></span></div>
   <div id="hqarrow" class="pill"><span class="arr" id="arr"></span><span id="hqtext">Take them to the Cat Rescue HQ</span></div>
   <button class="big" id="btn-give"></button>
-  <div id="linkpill" class="pill">Lost the town. Reconnecting…</div>
+  <div id="cutoff" role="alert"><b>You're disconnected</b><span id="cutoff-more"></span><br><button class="big" id="btn-retry">Try now</button></div>
   <div id="family"></div>
   <div id="joy"><div id="knob"></div></div>
 </div>
 
+<div id="testcopy">Test copy: not the family town</div>
 <div id="title">
   <div class="snow" id="titlesnow"></div>
   <div class="top">
@@ -186,7 +191,7 @@
   <div class="made">Made for Susie, Steve, Lucy, Sophie and Alex · Christmas 2026</div>
   </div>
   <div class="osm">Map data © OpenStreetMap contributors</div>
-  <div class="ver">v261219-1511</div>
+  <div class="ver">v261219-1528</div>
 </div>
 
 <div class="modal" id="mapmodal"><div class="sheet">
@@ -246,36 +251,36 @@
 {
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "./js/boats.js": "./js/boats.js?v=261219-1511",
-    "./js/catmodel.js": "./js/catmodel.js?v=261219-1511",
-    "./js/cats-data.js": "./js/cats-data.js?v=261219-1511",
-    "./js/content.js": "./js/content.js?v=261219-1511",
-    "./js/country.js": "./js/country.js?v=261219-1511",
-    "./js/family.js": "./js/family.js?v=261219-1511",
-    "./js/figure.js": "./js/figure.js?v=261219-1511",
-    "./js/geom.js": "./js/geom.js?v=261219-1511",
-    "./js/kit.js": "./js/kit.js?v=261219-1511",
-    "./js/landmarks.js": "./js/landmarks.js?v=261219-1511",
-    "./js/main.js": "./js/main.js?v=261219-1511",
-    "./js/mapdata.js": "./js/mapdata.js?v=261219-1511",
-    "./js/merge.js": "./js/merge.js?v=261219-1511",
-    "./js/nav.js": "./js/nav.js?v=261219-1511",
-    "./js/netgame.js": "./js/netgame.js?v=261219-1511",
-    "./js/people.js": "./js/people.js?v=261219-1511",
-    "./js/proto.js": "./js/proto.js?v=261219-1511",
-    "./js/rescue.js": "./js/rescue.js?v=261219-1511",
-    "./js/setup.js": "./js/setup.js?v=261219-1511",
-    "./js/sights.js": "./js/sights.js?v=261219-1511",
-    "./js/solids.js": "./js/solids.js?v=261219-1511",
-    "./js/sound.js": "./js/sound.js?v=261219-1511",
-    "./js/terrain.js": "./js/terrain.js?v=261219-1511",
-    "./js/town-link.js": "./js/town-link.js?v=261219-1511",
-    "./js/town.js": "./js/town.js?v=261219-1511",
-    "./js/world.js": "./js/world.js?v=261219-1511"
+    "./js/boats.js": "./js/boats.js?v=261219-1528",
+    "./js/catmodel.js": "./js/catmodel.js?v=261219-1528",
+    "./js/cats-data.js": "./js/cats-data.js?v=261219-1528",
+    "./js/content.js": "./js/content.js?v=261219-1528",
+    "./js/country.js": "./js/country.js?v=261219-1528",
+    "./js/family.js": "./js/family.js?v=261219-1528",
+    "./js/figure.js": "./js/figure.js?v=261219-1528",
+    "./js/geom.js": "./js/geom.js?v=261219-1528",
+    "./js/kit.js": "./js/kit.js?v=261219-1528",
+    "./js/landmarks.js": "./js/landmarks.js?v=261219-1528",
+    "./js/main.js": "./js/main.js?v=261219-1528",
+    "./js/mapdata.js": "./js/mapdata.js?v=261219-1528",
+    "./js/merge.js": "./js/merge.js?v=261219-1528",
+    "./js/nav.js": "./js/nav.js?v=261219-1528",
+    "./js/netgame.js": "./js/netgame.js?v=261219-1528",
+    "./js/people.js": "./js/people.js?v=261219-1528",
+    "./js/proto.js": "./js/proto.js?v=261219-1528",
+    "./js/rescue.js": "./js/rescue.js?v=261219-1528",
+    "./js/setup.js": "./js/setup.js?v=261219-1528",
+    "./js/sights.js": "./js/sights.js?v=261219-1528",
+    "./js/solids.js": "./js/solids.js?v=261219-1528",
+    "./js/sound.js": "./js/sound.js?v=261219-1528",
+    "./js/terrain.js": "./js/terrain.js?v=261219-1528",
+    "./js/town-link.js": "./js/town-link.js?v=261219-1528",
+    "./js/town.js": "./js/town.js?v=261219-1528",
+    "./js/world.js": "./js/world.js?v=261219-1528"
   }
 }
 </script>
-<script type="module" src="./js/main.js?v=261219-1511"></script>
+<script type="module" src="./js/main.js?v=261219-1528"></script>
 <!-- Visitor counts (GoatCounter: no cookies, no personal data). It ignores file:// and localhost, so local copies and test runs aren't counted. -->
 <script data-goatcounter="https://lambsubstitute.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- Play time (GoatCounter events): one event per visit at 1, 5, 15 and 30 minutes, counting only time the tab is on screen. -->

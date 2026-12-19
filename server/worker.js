@@ -32,7 +32,14 @@ export class Town extends DurableObject {
       this.room.woke(new Set([...this.conns.values()].map((c) => c.data.who).filter((w) => w >= 0)), now);
       this.hub.flush();
       this.save();
+      this.moveOn();
     });
+  }
+  // After the totals are reset (a new TOWN_NAME) phones can still hold a line to this old
+  // town. Cut it: they reconnect by themselves, and land in the new one with everyone else.
+  moveOn() {
+    if (this.ctx.id.equals(this.env.TOWN.idFromName(this.env.TOWN_NAME))) return;
+    for (const ws of this.ctx.getWebSockets()) try { ws.close(4004, 'moved'); } catch { /* already closed */ }
   }
   // Who a socket belongs to is stored on the socket, so it survives the server sleeping.
   conn(ws) {

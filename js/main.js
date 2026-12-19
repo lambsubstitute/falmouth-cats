@@ -16,7 +16,7 @@ import { ENDING, HINTS } from './content.js';
 import { T } from './terrain.js';
 import { makeSound } from './sound.js';
 import { makeNetGame } from './netgame.js';
-import { TOWN_URL, CODE, PHONE, connectTown, rememberCode } from './town-link.js';
+import { TOWN_URL, CODE, PHONE, TEST_COPY, connectTown, rememberCode } from './town-link.js';
 
 const $ = (id) => document.getElementById(id);
 const TOTAL_KINDS = KINDS.length;
@@ -466,6 +466,8 @@ function handleEvents() {
       } else if (rescue.town && e.cat.special) toast(`<b>${nameOf(e.who)}</b> found ${e.cat.name}, the ${KIND[e.cat.kind].name}!`, FAMILY[e.who].colour);
     } else if (e.type === 'joined') toast(`<b>${nameOf(e.who)}</b> has joined the rescue`, FAMILY[e.who].colour);
     else if (e.type === 'left') toast(`<b>${nameOf(e.who)}</b> has gone for a rest`, FAMILY[e.who].colour);
+    else if (e.type === 'dropped') toast(`<b>${nameOf(e.who)}</b> has lost the connection`, FAMILY[e.who].colour);
+    else if (e.type === 'back') toast(`<b>${nameOf(e.who)}</b> is back`, FAMILY[e.who].colour);
     else if (e.type === 'handoff' && rescue.town) {
       const cats = `${e.n} cat${e.n > 1 ? 's' : ''}`;
       if (e.from === rescue.player) { chime(); toast(`You gave ${cats} to <b>${nameOf(e.to)}</b>`, FAMILY[e.to].colour); }
@@ -548,12 +550,14 @@ function begin(at = null) {
 let waited = 0;                                  // seconds on the title without a line to the town
 function startTown() {
   document.body.classList.add('town');
+  if (TEST_COPY) document.body.classList.add('testcopy');
   const homes = FAMILY.map((_, i) => ({ x: TITLE.x - (i - 2) * 1.5, z: TITLE.z }));
   rescue = makeNetGame({
     connect: connectTown, key: PHONE, hq: HQ, homes,
     onHello() { rememberCode(); if (!penCats.length) fillPen(); updateCounter(); updateBadges(); titleLine(); },
     onLink(link) {
       if (link === 'refused' && state === 'title') { $('townline').textContent = "This family link isn't right, so this is the one-player game."; goSolo(); return; }
+      if (link === 'refused') { gone('This family link has stopped working', 'The family code has been changed. Ask for the new link.', 'Back to the start'); return; }
       if (link === 'old') { gone('The game has been updated', 'Refresh to get the new version. Nothing is lost.', 'Refresh'); return; }
       titleLine();
     },
@@ -580,11 +584,22 @@ function titleLine() {
   $('btn-start').disabled = !open;
   $('btn-start').textContent = !open ? 'One moment…' : rescue.stats.total ? 'Back to Falmouth' : 'Start the rescue';
 }
+// Playing, but cut off: say so plainly, as nothing you do counts until the line is back.
+let cutFor = 0;                                  // seconds without a line to the town while playing
+function lineCheck(dt) {
+  const playing = rescue.town && (state === 'play' || state === 'modal');
+  if (playing && rescue.link !== 'open') cutFor += dt;
+  else { if (playing && cutFor > 1.5) toast("You're back in the town", '#2f9e5b'); cutFor = 0; }
+  const show = cutFor > 1.5;                     // a blink of the line isn't worth a fright
+  if ($('cutoff').classList.contains('show') !== show) $('cutoff').classList.toggle('show', show);
+  if (show) $('cutoff-more').textContent = cutFor > 20 ? 'Still trying. Check your signal or Wi-Fi.' : "Getting you back in. Cats won't count until then.";
+}
+$('btn-retry').onclick = () => rescue.retry?.();
 // Play the one-player game, with its own save, when the town can't be reached.
 function goSolo() {
   const me = rescue.player;
   rescue.stop();
-  document.body.classList.remove('town');
+  document.body.classList.remove('town', 'testcopy');
   rescue = makeRescue({ terrain: W.terrain, nav: W.nav, hq: HQ, start: START, stats: save.stats });
   rescue.setPlayer(me);
   for (const v of catViews.values()) scene.remove(v.model.root);
@@ -617,6 +632,7 @@ function changeMe() {
 }
 function whereIs(i) {
   const c = rescue.carriers[i];
+  if (c.status === 'lost') { toast(`<b>${c.name}</b> has lost the connection`, c.colour); return; }
   if (c.status !== 'in') { toast(`<b>${c.name}</b> isn't playing just now`, c.colour); return; }
   const near = SIGHTS.reduce((a, b) => (Math.hypot(b.x - c.x, b.z - c.z) < Math.hypot(a.x - c.x, a.z - c.z) ? b : a));
   toast(`<b>${c.name}</b> is near ${near.name}`, c.colour);
@@ -835,6 +851,7 @@ function frame(now) {
   renderer.render(scene, camera);
 
   // ---- HUD ----
+  lineCheck(rawDt);
   if (state === 'title' && rescue.town) {
     waited = rescue.link === 'open' ? 0 : waited + rawDt;
     mapTimer -= dt;
@@ -861,7 +878,6 @@ function frame(now) {
       const to = rescue.town ? rescue.nearest() : null;
       $('btn-give').classList.toggle('show', !!to);
       if (to) $('btn-give').textContent = `Give ${n} cat${n > 1 ? 's' : ''} to ${to.name}`;
-      $('linkpill').classList.toggle('show', !!rescue.town && rescue.link !== 'open');
     }
   }
 }
@@ -923,7 +939,10 @@ async function boot() {
   updateCounter(); updateBadges();
   $('btn-start').classList.remove('loading');
   if (town) titleLine();
-  else { $('btn-start').textContent = rescue.stats.total ? 'Back to Falmouth' : 'Start the rescue'; $('btn-start').disabled = false; }
+  else {
+    $('townline').textContent = 'One-player game. To play together, open the family link.';
+    $('btn-start').textContent = rescue.stats.total ? 'Back to Falmouth' : 'Start the rescue'; $('btn-start').disabled = false;
+  }
   requestAnimationFrame((now) => {
     lastNow = now; frame(now);
     setTimeout(() => { document.querySelector('#title .ver').textContent += ` · ready in ${Math.round(performance.now() / 1000)} s`; }, 0);

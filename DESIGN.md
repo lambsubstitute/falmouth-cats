@@ -44,6 +44,7 @@ Opened with the family link (`…/falmouth-cats/#k=<code>`), all five play in on
 - Code: `server/room.js` is the rules (no networking, time passed in, nothing on a timer: `tick()` catches up); `server/hub.js` is the messages; `server/worker.js` is the Cloudflare Durable Object round them. On the phone, `js/netgame.js` has the same shape as `makeRescue()`, so `main.js` draws either; `rescue.town` says which. `js/proto.js` holds the version of the messages: bump `PROTO` when they change. `js/town-link.js` has the server address and the family code.
 - Cats appear at the places in `server/spots.js`. **Run `npm run spots` after changing the map or anything solid** (a test fails if a spot is now blocked), then deploy the server.
 - Free plan: phones send where they are 4 times a second, only while moving. Five people walking non-stop is about 70,000 messages an hour, which Cloudflare counts as about 3,500 of the 100,000 requests a day, if its 20-to-1 rule covers the free plan (its pricing page doesn't say outright).
+- Which game am I in? Nothing may leave you guessing. Cut off for over 1.5 s while playing: a yellow "You're disconnected" card with "Try now" (`lineCheck` in `js/main.js`), and everyone else is told who dropped out and who is back. Without the family link the title says "One-player game". A copy served from a computer on the Wi-Fi has its own town, so it wears a "Test copy" label. After a reset the old town hangs up on anyone still in it (`moveOn` in `server/worker.js`) and they rejoin the new one.
 
 ## Code
 

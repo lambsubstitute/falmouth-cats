@@ -64,6 +64,8 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
       if (was === s || !joined) return;
       if (s === 'in' && was === 'out') { c.x = door.x; c.z = door.z; c.trail.length = 0; events.push({ type: 'joined', who: i }); }
       if (s === 'out') events.push({ type: 'left', who: i });
+      if (s === 'lost' && was === 'in') events.push({ type: 'dropped', who: i });
+      if (s === 'in' && was === 'lost') events.push({ type: 'back', who: i });
     });
   }
   const setStats = (s) => { stats.total = s.total; stats.by = { ...stats.by, ...s.by }; stats.kinds = { ...stats.kinds, ...s.kinds }; };
@@ -178,12 +180,14 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
     // Before joining: which character is picked on the title screen.
     setPlayer(i) { if (!joined) player = i; },
     join(force = false) { wanted = true; send({ t: 'join', who: player, force }); },
+    // Don't wait for the next try.
+    retry() { if (!stopped && link !== 'open') { tries = 0; drop(); clearTimeout(retry); open(); } },
     leave() { send({ t: 'leave' }); joined = wanted = false; },
     // The tab went into the background, or came back.
     hide(h) {
       if (hidden === h) return;
       hidden = h;
-      if (!h) heardAt = clock() - QUIET_MS + 6000;      // back again: find out quickly if the line died meanwhile
+      if (!h) heardAt = clock() - QUIET_MS + 4000;      // back again: find out quickly if the line died meanwhile
       if (!joined) return;
       if (h) send({ t: 'away' });
       else if (sock && sock.readyState === 1) send({ t: 'join', who: player });

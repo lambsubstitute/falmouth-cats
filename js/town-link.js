@@ -7,6 +7,9 @@ const LIVE = 'wss://falmouth-cats.falmouth-cats-server.workers.dev';
 const LOCAL = /^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 export const TOWN_URL = LOCAL ? `ws://${location.hostname === 'localhost' ? '127.0.0.1' : location.hostname}:8787` : LIVE;
 
+// This copy talks to a test server on someone's computer, not to the family's town.
+export const TEST_COPY = LOCAL;
+
 // The family link ends in #k=code. Remembered, so a bookmark without it still works.
 const CODE_KEY = 'falmouthCats.code', PHONE_KEY = 'falmouthCats.phone';
 const read = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
