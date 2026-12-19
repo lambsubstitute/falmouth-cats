@@ -32,7 +32,7 @@
   #banner.show { opacity: 1; transform: translate(-50%, 0); }
   #banner-name { font-size: clamp(28px, 5vw, 52px); font-weight: 800; color: #fff; text-shadow: 0 3px 0 var(--pink-d), 0 6px 18px rgba(0,0,0,.25); line-height: 1; }
   #banner-sub { font-family: Caveat, cursive; font-size: clamp(24px, 3.4vw, 36px); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); }
-  #hint { bottom: 96px; left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 700; white-space: nowrap; transition: opacity 1s; }
+  #hint { bottom: 106px; left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 700; white-space: nowrap; transition: opacity 1s; }
   #hint.fade { opacity: 0; }
   body.touch #hint .keys { display: none; }
   body:not(.touch) #hint .touchy { display: none; }
@@ -41,19 +41,20 @@
   .toast b { color: var(--c, var(--pink-d)); }
   @keyframes toastIn { from { transform: translateX(-20px); opacity: 0; } }
   @keyframes toastOut { to { transform: translateX(-20px); opacity: 0; } }
-  #hqarrow { position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px; font-size: 17px; }
+  #hqarrow { position: absolute; bottom: 106px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px; font-size: 17px; }
   #hqarrow.show { display: flex; }
   #hqarrow .arr { width: 28px; height: 28px; border-radius: 50%; background: var(--pink); position: relative; }
   #hqarrow .arr::after { content: ''; position: absolute; left: 50%; top: 4px; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 12px solid #fff; border-top: 0; }
 
   /* family switcher */
-  #family { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; pointer-events: auto; }
-  .who { position: relative; width: 64px; height: 64px; border-radius: 50%; background: var(--c); color: #fff; font-weight: 800; font-size: 14px; box-shadow: 0 4px 0 rgba(0,0,0,.18), var(--shadow); border: 4px solid #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; opacity: .82; transition: transform .15s, opacity .15s; }
-  .who .ini { font-size: 24px; }
+  #family { position: absolute; bottom: max(22px, calc(env(safe-area-inset-bottom) + 8px)); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; pointer-events: auto; }
+  .who { position: relative; width: 64px; height: 64px; border-radius: 50%; background: var(--c); color: #fff; font-weight: 800; font-size: 14px; box-shadow: 0 4px 0 rgba(0,0,0,.18), var(--shadow); border: 4px solid #fff; display: block; padding: 0; line-height: 1; opacity: .95; transition: transform .15s, opacity .15s; }
+  .who .face { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; display: block; }
+  .who .nm { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); background: var(--c); color: #fff; border: 2px solid #fff; border-radius: 999px; padding: 2px 8px; font-size: 13px; }
   .who.me { opacity: 1; transform: translateY(-6px) scale(1.1); border-color: #ffe14d; }
   .who .n { position: absolute; top: -6px; right: -6px; min-width: 24px; height: 24px; border-radius: 12px; background: #fff; color: var(--ink); font-size: 14px; display: none; align-items: center; justify-content: center; padding: 0 5px; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
   .who .n.on { display: flex; }
-  .who .key { position: absolute; bottom: -18px; font-size: 11px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .who .key { position: absolute; top: -5px; left: -5px; width: 20px; height: 20px; border-radius: 50%; background: #fff; color: var(--ink); font-size: 12px; line-height: 20px; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
   body.touch .who .key { display: none; }
 
   #joy { position: absolute; display: none; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(255,255,255,.25); border: 3px solid rgba(255,255,255,.6); }
@@ -92,7 +93,7 @@
   #title .sub { font-size: clamp(16px, 2.2vw, 23px); line-height: 1.25; font-weight: 700; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); margin: 10px auto 0; max-width: 760px; }
   #title .pick { color: #fff; font-weight: 800; text-shadow: 0 2px 6px rgba(0,0,0,.35); margin-bottom: 8px; }
   #pickrow { display: flex; gap: 10px; margin-bottom: 22px; flex-wrap: wrap; justify-content: center; }
-  #pickrow .who { opacity: .75; width: 76px; height: 76px; }
+  #pickrow .who { opacity: .95; width: 76px; height: 76px; }
   #pickrow .who.me { opacity: 1; }
   #title .ver { position: absolute; left: 12px; bottom: 8px; font-size: 11px; color: rgba(255,255,255,.7); }
   #title .made { font-family: Caveat, cursive; font-size: clamp(21px, 2.6vw, 30px); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); margin-top: 10px; line-height: 1.05; }
@@ -113,7 +114,7 @@
     #title .pick { margin-bottom: 4px; }
     #pickrow { margin-bottom: 8px; }
     #pickrow .who { width: 56px; height: 56px; font-size: 11px; }
-    #pickrow .who .ini { font-size: 19px; }
+    #pickrow .who .nm { font-size: 11px; }
     .big { padding: 6px 22px; }
   }
   @media (max-width: 700px) {
@@ -123,11 +124,11 @@
     .hbtn { font-size: 14px; padding: 5px 10px; }
     #topbtns { gap: 5px; }
     .who { width: 52px; height: 52px; font-size: 11px; border-width: 3px; }
-    .who .ini { font-size: 19px; }
+    .who .nm { font-size: 11px; padding: 2px 6px; }
     #family, #pickrow { gap: 6px; }
     #pickrow .who { width: 60px; height: 60px; }
     #albumgrid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
-    #hint, #hqarrow { bottom: 84px; font-size: 13px; }
+    #hint, #hqarrow { bottom: 94px; font-size: 13px; }
     #hint { white-space: normal; width: calc(100% - 32px); text-align: center; border-radius: 16px; }
     #toasts { top: 58px; } .toast { font-size: 14px; }
   }
@@ -161,7 +162,7 @@
   <div class="made">Made for Susie, Steve, Lucy, Sophie and Alex · Christmas 2026</div>
   </div>
   <div class="osm">Map data © OpenStreetMap contributors</div>
-  <div class="ver">v261219-1309</div>
+  <div class="ver">v261219-1316</div>
 </div>
 
 <div class="modal" id="mapmodal"><div class="sheet">
@@ -200,32 +201,33 @@
 {
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "./js/boats.js": "./js/boats.js?v=261219-1309",
-    "./js/catmodel.js": "./js/catmodel.js?v=261219-1309",
-    "./js/cats-data.js": "./js/cats-data.js?v=261219-1309",
-    "./js/content.js": "./js/content.js?v=261219-1309",
-    "./js/country.js": "./js/country.js?v=261219-1309",
-    "./js/family.js": "./js/family.js?v=261219-1309",
-    "./js/figure.js": "./js/figure.js?v=261219-1309",
-    "./js/geom.js": "./js/geom.js?v=261219-1309",
-    "./js/kit.js": "./js/kit.js?v=261219-1309",
-    "./js/landmarks.js": "./js/landmarks.js?v=261219-1309",
-    "./js/main.js": "./js/main.js?v=261219-1309",
-    "./js/mapdata.js": "./js/mapdata.js?v=261219-1309",
-    "./js/merge.js": "./js/merge.js?v=261219-1309",
-    "./js/nav.js": "./js/nav.js?v=261219-1309",
-    "./js/people.js": "./js/people.js?v=261219-1309",
-    "./js/rescue.js": "./js/rescue.js?v=261219-1309",
-    "./js/setup.js": "./js/setup.js?v=261219-1309",
-    "./js/sights.js": "./js/sights.js?v=261219-1309",
-    "./js/solids.js": "./js/solids.js?v=261219-1309",
-    "./js/terrain.js": "./js/terrain.js?v=261219-1309",
-    "./js/town.js": "./js/town.js?v=261219-1309",
-    "./js/world.js": "./js/world.js?v=261219-1309"
+    "./js/boats.js": "./js/boats.js?v=261219-1316",
+    "./js/catmodel.js": "./js/catmodel.js?v=261219-1316",
+    "./js/cats-data.js": "./js/cats-data.js?v=261219-1316",
+    "./js/content.js": "./js/content.js?v=261219-1316",
+    "./js/country.js": "./js/country.js?v=261219-1316",
+    "./js/family.js": "./js/family.js?v=261219-1316",
+    "./js/figure.js": "./js/figure.js?v=261219-1316",
+    "./js/geom.js": "./js/geom.js?v=261219-1316",
+    "./js/kit.js": "./js/kit.js?v=261219-1316",
+    "./js/landmarks.js": "./js/landmarks.js?v=261219-1316",
+    "./js/main.js": "./js/main.js?v=261219-1316",
+    "./js/mapdata.js": "./js/mapdata.js?v=261219-1316",
+    "./js/merge.js": "./js/merge.js?v=261219-1316",
+    "./js/nav.js": "./js/nav.js?v=261219-1316",
+    "./js/people.js": "./js/people.js?v=261219-1316",
+    "./js/rescue.js": "./js/rescue.js?v=261219-1316",
+    "./js/setup.js": "./js/setup.js?v=261219-1316",
+    "./js/sights.js": "./js/sights.js?v=261219-1316",
+    "./js/solids.js": "./js/solids.js?v=261219-1316",
+    "./js/sound.js": "./js/sound.js?v=261219-1316",
+    "./js/terrain.js": "./js/terrain.js?v=261219-1316",
+    "./js/town.js": "./js/town.js?v=261219-1316",
+    "./js/world.js": "./js/world.js?v=261219-1316"
   }
 }
 </script>
-<script type="module" src="./js/main.js?v=261219-1309"></script>
+<script type="module" src="./js/main.js?v=261219-1316"></script>
 <!-- Visitor counts (GoatCounter: no cookies, no personal data). It ignores file:// and localhost, so local copies and test runs aren't counted. -->
 <script data-goatcounter="https://lambsubstitute.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- Play time (GoatCounter events): one event per visit at 1, 5, 15 and 30 minutes, counting only time the tab is on screen. -->

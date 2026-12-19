@@ -14,6 +14,7 @@ import { HQ, START, SIGHTS, PATHS, POND, DOCKS } from './sights.js';
 import { LM } from './solids.js';
 import { ENDING, HINTS } from './content.js';
 import { T } from './terrain.js';
+import { makeSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const TOTAL_KINDS = KINDS.length;
@@ -107,34 +108,23 @@ const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: '#fffff
 snow.frustumCulled = false;
 scene.add(snow);
 
-// ---------- sound: tiny synths, nothing to download ----------
-let actx = null;
-function audio() {
-  if (save.muted) return null;
-  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
-  if (actx.state === 'suspended') actx.resume();
-  return actx;
-}
-function meow(pitch = 1) {
-  const a = audio(); if (!a) return;
-  const t = a.currentTime, o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
-  o.type = 'sawtooth';
-  o.frequency.setValueAtTime(420 * pitch, t); o.frequency.linearRampToValueAtTime(760 * pitch, t + 0.16); o.frequency.exponentialRampToValueAtTime(380 * pitch, t + 0.5);
-  f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(800, t); f.frequency.linearRampToValueAtTime(1600, t + 0.18); f.frequency.linearRampToValueAtTime(700, t + 0.5);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-  o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + 0.6);
-}
-function notes(list, type = 'triangle', len = 0.18, vol = 0.15) {
-  const a = audio(); if (!a) return;
-  list.forEach((n, i) => {
-    const t = a.currentTime + i * len, o = a.createOscillator(), g = a.createGain();
-    o.type = type; o.frequency.value = 440 * 2 ** ((n - 69) / 12);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + len * 1.8);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t + len * 2);
+// ---------- sound ----------
+const sound = makeSound(() => save.muted);
+const { meow, chime, fanfare } = sound;
+// never play on behind another tab or a locked phone
+document.addEventListener('visibilitychange', () => { if (document.hidden) sound.hush(); });
+const stepFrom = { x: 0, z: 0 };
+function hear(dt) {
+  const me = rescue.me, g = W.terrain, k = g.idx(me.x, me.z), type = k < 0 ? T.LAND : g.type[k];
+  let moved = Math.hypot(me.x - stepFrom.x, me.z - stepFrom.z);
+  stepFrom.x = me.x; stepFrom.z = me.z;
+  if (moved > 2) moved = 0;                         // swapped to someone else across town
+  const ground = type === T.BEACH ? 'sand' : type === T.PIER ? 'wood' : (type === T.LAND || type === T.PARK) && !g.pavedAt(me.x, me.z) ? 'snow' : 'road';
+  sound.update(dt, {
+    sea: k < 0 ? 99 : g.dSea[k], beach: k < 0 ? 99 : g.dBeach[k], tree: Math.hypot(me.x - LM.tree.x, me.z - LM.tree.z),
+    moved: moved < 0.002 ? 0 : moved, running: (me.speedNow || 0) > 8.5, ground,
   });
 }
-const chime = () => notes([76, 81, 84], 'sine', 0.12, 0.12);
-const fanfare = () => notes([72, 76, 79, 84, 79, 84], 'triangle', 0.13, 0.16);
 
 // ---------- the world ----------
 let W, world, rescue, people = [], trails = [];
@@ -216,7 +206,7 @@ function familyButtons(row, onPick) {
   FAMILY.forEach((f, i) => {
     const b = document.createElement('button');
     b.className = 'who'; b.style.setProperty('--c', f.colour);
-    b.innerHTML = `<span class="ini">${f.name[0]}</span>${f.name}<span class="n"></span><span class="key">${i + 1}</span>`;
+    b.innerHTML = `<img class="face" alt="" src="${faces[i].src}"><span class="nm">${f.name}</span><span class="n"></span><span class="key">${i + 1}</span>`;
     b.onclick = () => onPick(i);
     row.appendChild(b);
   });
@@ -309,8 +299,10 @@ function drawMap(cv, big) {
   rescue.carriers.forEach((p, i) => {
     if (i === rescue.player) return;
     c.fillStyle = p.colour; c.strokeStyle = '#fff'; c.lineWidth = 2;
-    c.beginPath(); c.arc(X(p.x), Z(p.z), 5.5, 0, 7); c.fill(); c.stroke();
-    if (big) { c.fillStyle = '#fff'; c.font = "800 9px 'Baloo 2', sans-serif"; c.fillText(p.name[0], X(p.x), Z(p.z) + 0.5); }
+    const r = big ? 11 : 8, px = X(p.x), pz = Z(p.z);
+    c.beginPath(); c.arc(px, pz, r + 1.5, 0, 7); c.fill();
+    c.save(); c.beginPath(); c.arc(px, pz, r, 0, 7); c.clip(); c.drawImage(faces[i], px - r, pz - r, r * 2, r * 2); c.restore();
+    c.beginPath(); c.arc(px, pz, r + 1.5, 0, 7); c.stroke();
   });
   c.save(); c.translate(X(me.x), Z(me.z)); c.rotate(-me.heading + Math.PI);
   c.fillStyle = me.colour; c.strokeStyle = '#fff'; c.lineWidth = 2;
@@ -326,8 +318,7 @@ const COUNTRY = (x0, z0, z1) => [[-240, z0 + 1], [-460, z0 - 399], [x0 - 900, z0
 // ---------- album ----------
 const thumbs = {};
 let thumbRig = null;
-function thumb(kindId) {
-  if (thumbs[kindId]) return thumbs[kindId];
+function thumbRigReady() {
   if (!thumbRig) {
     const s = new THREE.Scene();
     s.add(new THREE.HemisphereLight('#ffffff', '#c9b9a0', 2.2));
@@ -337,23 +328,41 @@ function thumb(kindId) {
     rt.isXRRenderTarget = true; rt.texture.colorSpace = THREE.SRGBColorSpace; rt.texture.internalFormat = 'RGBA8';
     thumbRig = { s, cam, rt, px: new Uint8Array(256 * 256 * 4) };
   }
-  const { s, cam, rt, px } = thumbRig;
-  const cat = makeCat(kindId, 0.1);
-  cat.update(1, 0, false);
-  cat.root.rotation.y = 0.55;
-  s.add(cat.root);
-  const sz = KIND[kindId].size || 1;
-  cam.position.set(0, 0.95 * sz, 2.6 * sz); cam.lookAt(0, 0.55 * sz, 0);
-  renderer.setRenderTarget(rt); renderer.setClearColor('#d6eeff', 1); renderer.clear(); renderer.render(s, cam);
+  return thumbRig;
+}
+// Draw one model on its own to a small picture. at: [camera height, distance, height looked at]
+function snap(root, [camY, camZ, lookY], back) {
+  const { s, cam, rt, px } = thumbRigReady();
+  s.add(root);
+  cam.position.set(0, camY, camZ); cam.lookAt(0, lookY, 0);
+  renderer.setRenderTarget(rt); renderer.setClearColor(back, 1); renderer.clear(); renderer.render(s, cam);
   renderer.readRenderTargetPixels(rt, 0, 0, 256, 256, px);
   renderer.setRenderTarget(null);
-  s.remove(cat.root);
+  s.remove(root);
   const cv = document.createElement('canvas'); cv.width = cv.height = 256;
   const img = new ImageData(256, 256);
   for (let y = 0; y < 256; y++) img.data.set(px.subarray((255 - y) * 1024, (256 - y) * 1024), y * 1024);
   for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
   cv.getContext('2d').putImageData(img, 0, 0);
-  return (thumbs[kindId] = cv.toDataURL('image/png'));
+  return cv.toDataURL('image/png');
+}
+function thumb(kindId) {
+  if (thumbs[kindId]) return thumbs[kindId];
+  const cat = makeCat(kindId, 0.1), sz = KIND[kindId].size || 1;
+  cat.update(1, 0, false);
+  cat.root.rotation.y = 0.55;
+  return (thumbs[kindId] = snap(cat.root, [0.95 * sz, 2.6 * sz, 0.55 * sz], '#d6eeff'));
+}
+// Everyone's portrait, for the buttons and the map.
+const faces = [];
+function makeFaces() {
+  FAMILY.forEach((f) => {
+    const p = makePerson(f.id), head = p.tag.position.y * 0.62;   // just below the chin of this person
+    p.tag.visible = false; p.update(0.01, 0);
+    p.root.rotation.y = 0.18;
+    const img = new Image(); img.src = snap(p.root, [head + 0.12, 2.15, head], new THREE.Color(f.colour).lerp(new THREE.Color('#ffffff'), 0.55));
+    faces.push(img);
+  });
 }
 const SIGHT_NAME = Object.fromEntries(SIGHTS.map((s) => [s.id, s.name]));
 function openAlbum() {
@@ -390,7 +399,7 @@ function showEnding() {
 }
 $('btn-map').onclick = openMap;
 $('btn-album').onclick = openAlbum;
-$('btn-sound').onclick = () => { save.muted = !save.muted; persist(); $('btn-sound').textContent = save.muted ? 'Sound off' : 'Sound on'; if (!save.muted) chime(); };
+$('btn-sound').onclick = () => { save.muted = !save.muted; persist(); $('btn-sound').textContent = save.muted ? 'Sound off' : 'Sound on'; if (save.muted) sound.hush(); else chime(); };
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => closeModals();
 $('btn-reset').onclick = () => {
   if (!confirm('Start over? This empties the album and the rescue count for everyone.')) return;
@@ -497,7 +506,7 @@ $('btn-start').onclick = () => {
   rescue.carriers.forEach((c, i) => { const p = people[i]; if (W.terrain.roomy(p.tx, p.tz, 0.4)) { c.x = p.tx; c.z = p.tz; c.heading = Math.PI; p.h = Math.PI; } });
   flyT = 1.2;
   if (COARSE) document.body.classList.add('touch');
-  audio();
+  sound.wake();
   const me = rescue.me;
   yaw = Math.PI; pitch = 0.3;
   showBanner(`You're ${me.name}`, 'Find the cats and bring them to the HQ!', 3200);
@@ -597,7 +606,7 @@ function frame(now) {
     } else me.speedNow *= 0.8;
     me.moving = speed;
   }
-  if (state === 'play') rescue.update(dt);
+  if (state === 'play') { rescue.update(dt); hear(dt); }
   handleEvents();
 
   // ---- family figures ----
@@ -753,6 +762,7 @@ async function boot() {
   const home = Object.entries(save.stats.kinds).flatMap(([k, v]) => Array(Math.min(4, v.n)).fill(k)).slice(-26);
   for (const k of home) addPenCat(k);
   buildMapBase();
+  makeFaces();
   familyButtons($('family'), switchTo);
   familyButtons($('pickrow'), (i) => { switchTo(i); });
   markMe();

@@ -117,6 +117,8 @@ export function buildWorld(scene, W) {
       for (let s2 = 0; s2 <= L; s2 += 1.5) { const a = along(pts, s2); pave(a.x, a.z, r.w / 2 + 7); }
     }
     pave(-213, -160, 24);
+    // is this spot paved? (footsteps sound different)
+    g.pavedAt = (x, z) => paved[Math.max(0, Math.min(nz - 1, Math.round((z - z0) / sp))) * nx + Math.max(0, Math.min(nx - 1, Math.round((x - x0) / sp)))] > 0.5;
     // bare ground under the trees, where the snow hasn't reached
     const under = new Float32Array(nx * nz);
     for (const t of trees) if (t.kind !== 'palm') {

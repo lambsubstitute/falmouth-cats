@@ -103,7 +103,7 @@ export function buildTerrain(MAP, extra = {}) {
   const dSea = chamfer(W, H, (k) => seaLike(k));          // metres from the nearest sea
   const dLand = chamfer(W, H, (k) => landPoly[k] === 1);  // metres from the nearest land
   const dBeach = chamfer(W, H, (k) => type[k] === T.BEACH);
-  g.dSea = dSea; g.dLand = dLand;
+  g.dSea = dSea; g.dLand = dLand; g.dBeach = dBeach;
 
   // ---------- heights ----------
   const h = new Float32Array(N);
