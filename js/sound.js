@@ -92,11 +92,12 @@ export function makeSound(muted, makeCtx = () => new (window.AudioContext || win
   }
   // One footstep. Snow crunches, wood knocks, sand shushes, stone and road tap.
   const STEP = { snow: ['bandpass', 1900, 0.7, 0.13, 0.2], sand: ['lowpass', 900, 0.3, 0.14, 0.14], road: ['lowpass', 650, 0.8, 0.06, 0.2], wood: ['lowpass', 420, 2, 0.09, 0.34] };
+  const STEP_VOL = 1 / 3;    // steps are constant, so they sit well under everything else
   function footstep(ground, hard) {
     const [type, freq, q, len, vol] = STEP[ground] || STEP.road, t = ctx.currentTime;
     const bits = ground === 'snow' ? 3 : 1;    // a crunch is a few tiny crushes in a row
     for (let i = 0; i < bits; i++) {
-      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), at = t + i * 0.035, v = vol * hard * (1 - i * 0.25);
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), at = t + i * 0.035, v = STEP_VOL * vol * hard * (1 - i * 0.25);
       s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.value = freq * (0.88 + Math.random() * 0.24) * (bed.foot > 0 ? 1 : 0.93);
       g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
       s.connect(f).connect(g).connect(out); s.start(at, Math.random() * 3); s.stop(at + len + 0.02);
