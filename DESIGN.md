@@ -30,6 +30,21 @@ A Christmas 2026 present for Susie, Steve, Lucy, Sophie and Alex. Stray cats hav
 - No way to lose. No timer.
 - Progress (rescued count, who found what, album) is saved in the browser under `falmouthCats.v1`.
 
+## Playing together
+
+Opened with the family link (`…/falmouth-cats/#k=<code>`), all five play in one shared town that is always there. Without the code, or if the server can't be reached, it is the one-player game above, with its own save.
+
+- Pick who you are on the title screen. It shows who is out now and everyone's running total. A character in use can only be taken over on purpose ("Carry on here").
+- Characters nobody is playing wait outside the HQ, collect nothing and aren't on the map. So a total only ever counts cats a real person found. A cat counts when it reaches the HQ, for whoever found it.
+- The album, the cats and the totals are shared and kept on the server. There is no "Start over" in the shared town.
+- Give your cats to someone near with the button or G. Bumping into people does nothing, or two players would swap cats for ever.
+- Tap a face (or 1 to 5) to hear where they are. Tap your own to change who you are.
+- 16 ordinary cats wait with one player, 32 with five. The first to ask for a cat gets it.
+- If your line drops, your character and cats are kept for 3 minutes, then the cats wait where you were (special cats go home to their sight).
+- Code: `server/room.js` is the rules (no networking, time passed in, nothing on a timer: `tick()` catches up); `server/hub.js` is the messages; `server/worker.js` is the Cloudflare Durable Object round them. On the phone, `js/netgame.js` has the same shape as `makeRescue()`, so `main.js` draws either; `rescue.town` says which. `js/proto.js` holds the version of the messages: bump `PROTO` when they change. `js/town-link.js` has the server address and the family code.
+- Cats appear at the places in `server/spots.js`. **Run `npm run spots` after changing the map or anything solid** (a test fails if a spot is now blocked), then deploy the server.
+- Free plan: phones send where they are 4 times a second, only while moving. Five people walking non-stop is about 70,000 messages an hour, which Cloudflare counts as about 3,500 of the 100,000 requests a day, if its 20-to-1 rule covers the free plan (its pricing page doesn't say outright).
+
 ## Code
 
 - `js/rescue.js` is the rules, with no three.js in it, so tests play whole games in Node.
@@ -61,7 +76,7 @@ Run `npm run stamp` before committing anything that goes live. It puts a version
 
 ## Tests
 
-`npm test` (Node's own test runner): walkable start and HQ, every footpath walkable, one connected road network, special cats reachable, landmarks on land, the AI family rescue cats on their own, pickup, handing over, delivery, the six-cat limit, special cats coming back, and swapping players.
+`npm test` (Node's own test runner): walkable start and HQ, every footpath walkable, one connected road network, special cats reachable, landmarks on land, the AI family rescue cats on their own, pickup, handing over, delivery, the six-cat limit, special cats coming back, and swapping players. `tests/town.test.js` joins five copies of the phone code to the real room through pretend sockets: shared totals, two people grabbing one cat, taking over, giving, dropped and dead lines, restarts and the number of messages. `node tools/fake_players.mjs` sends pretend players into a running server.
 
 ## Guesses to confirm
 
@@ -69,7 +84,7 @@ Run `npm run stamp` before committing anything that goes live. It puts a version
 - Who is a grown-up and who is a child, and Lucy, Sophie and Alex's ages.
 - The ending message and sign-off (`js/content.js`): "Love from Jen and Beef xx", as in the other games.
 - The name "The Falmouth Cat Rescue" and the folder and repo name `falmouth-cats`.
-- Not tried on a real phone yet.
+- Real phones: first played together over Wi-Fi on a Pixel 5 and a Galaxy S25 Ultra (19 Dec 2026). Building the town froze the title screen for long enough to look broken, so `boot` in `js/main.js` now works in steps with a percentage on the start button, and `loadFailed` in `index.html` offers "Try again". The version line on the title screen says how long loading took.
 
 ## Real Falmouth reference
 

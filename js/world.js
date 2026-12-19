@@ -95,7 +95,9 @@ function disc(M, g, x, z, r, lift, color, seg = 14) {
   }
 }
 
-export function buildWorld(scene, W) {
+// Phones take several seconds over this, so it stops for breath between sections: `rest`
+// is called with how much is done (0 to 1) and lets the loading screen redraw.
+export async function buildWorld(scene, W, rest = async () => {}) {
   const { MAP, terrain: g, houses, trees } = W;
   const updaters = [];
 
@@ -210,6 +212,7 @@ export function buildWorld(scene, W) {
     scene.add(skirt);
   }
 
+  await rest(0.2);
   // ---------- sea ----------
   const waterTex = canvasTex(128, 128, (c, w, h) => {
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
@@ -259,6 +262,7 @@ export function buildWorld(scene, W) {
     updaters.push(nearOnly(furn.addTo(scene), 100));
   }
 
+  await rest(0.3);
   // ---------- piers, quays and pontoons ----------
   {
     const M = new Merger(160), deck = new Merger(), R2 = rng(71), berthed = new Merger(160);
@@ -366,6 +370,7 @@ export function buildWorld(scene, W) {
     scene.add(M.mesh(), layer(deck, 1), berthed.mesh());
   }
 
+  await rest(0.4);
   // ---------- houses ----------
   {
     const ch = new Chunks(), near = new Chunks(50), signs = [];
@@ -389,6 +394,7 @@ export function buildWorld(scene, W) {
     scene.add(shopSigns(signs));
   }
 
+  await rest(0.7);
   // ---------- parked cars ----------
   {
     const ch = new Chunks(50);
@@ -431,6 +437,7 @@ export function buildWorld(scene, W) {
     scene.add(M.mesh());
   }
 
+  await rest(0.75);
   // ---------- far shores: Flushing across the harbour, the Roseland across the bay ----------
   scene.add(farShores());
 
@@ -460,6 +467,7 @@ export function buildWorld(scene, W) {
   // ---------- Christmas lights over the shopping streets ----------
   updaters.push(christmasLights(scene, MAP, g));
 
+  await rest(0.8);
   // ---------- landmarks ----------
   const lm = buildLandmarks(scene, W);
   updaters.push(lm.update);

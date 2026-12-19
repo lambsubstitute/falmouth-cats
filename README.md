@@ -12,6 +12,8 @@ python3 -m http.server 8820
 
 then open http://localhost:8820/.
 
+Playing together needs the town server too: see `server/README.md`.
+
 Tests: `npm test`. Rebuild the map from OpenStreetMap data: `npm run map`.
 
 Map data © OpenStreetMap contributors, ODbL.

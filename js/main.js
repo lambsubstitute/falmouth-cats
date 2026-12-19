@@ -15,6 +15,8 @@ import { LM } from './solids.js';
 import { ENDING, HINTS } from './content.js';
 import { T } from './terrain.js';
 import { makeSound } from './sound.js';
+import { makeNetGame } from './netgame.js';
+import { TOWN_URL, CODE, PHONE, connectTown, rememberCode } from './town-link.js';
 
 const $ = (id) => document.getElementById(id);
 const TOTAL_KINDS = KINDS.length;
@@ -112,7 +114,7 @@ scene.add(snow);
 const sound = makeSound(() => save.muted);
 const { meow, chime, fanfare } = sound;
 // never play on behind another tab or a locked phone
-document.addEventListener('visibilitychange', () => { if (document.hidden) sound.hush(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) sound.hush(); if (rescue?.town) rescue.hide(document.hidden); });
 const stepFrom = { x: 0, z: 0 };
 function hear(dt) {
   const me = rescue.me, g = W.terrain, k = g.idx(me.x, me.z), type = k < 0 ? T.LAND : g.type[k];
@@ -134,7 +136,7 @@ const running = [];            // cats walking from the door into the pen
 
 // ---------- input ----------
 const keys = new Set();
-let state = 'title'; // title | play | modal
+let state = 'title'; // title | play | modal | gone (this tab has lost its place in the shared town)
 let yaw = 0.6, pitch = 0.42, camDist = 10;
 addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -143,6 +145,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyB' || e.code === 'Tab') { e.preventDefault(); openAlbum(); }
     const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code);
     if (n >= 0) switchTo(n);
+    if (e.code === 'KeyG') giveCats();
   } else if (state === 'modal' && e.code === 'Escape') closeModals();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -181,9 +184,9 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => { camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.012, 5, 24); }, { passive: true });
 
 // ---------- HUD ----------
-const kindsFound = () => KINDS.filter((k) => save.stats.kinds[k.id]).length;
+const kindsFound = () => KINDS.filter((k) => rescue.stats.kinds[k.id]).length;
 function updateCounter() {
-  $('count').textContent = save.stats.total;
+  $('count').textContent = rescue.stats.total;
   $('kinds').textContent = `${kindsFound()} / ${TOTAL_KINDS}`;
 }
 function toast(html, colour) {
@@ -206,7 +209,7 @@ function familyButtons(row, onPick) {
   FAMILY.forEach((f, i) => {
     const b = document.createElement('button');
     b.className = 'who'; b.style.setProperty('--c', f.colour);
-    b.innerHTML = `<img class="face" alt="" src="${faces[i].src}"><span class="nm">${f.name}</span><span class="n"></span><span class="key">${i + 1}</span>`;
+    b.innerHTML = `<img class="face" alt="" src="${faces[i].src}"><span class="nm">${f.name}</span><span class="n"></span><span class="key">${i + 1}</span><span class="tot"></span>`;
     b.onclick = () => onPick(i);
     row.appendChild(b);
   });
@@ -214,15 +217,21 @@ function familyButtons(row, onPick) {
 function markMe() {
   for (const row of [$('family'), $('pickrow')]) [...row.children].forEach((b, i) => b.classList.toggle('me', i === rescue.player));
 }
+// On each face: cats following them now, and their running total.
 function updateBadges() {
-  [...$('family').children].forEach((b, i) => {
-    const n = rescue.carriers[i].carried.length, el = b.querySelector('.n');
+  for (const row of [$('family'), $('pickrow')]) [...row.children].forEach((b, i) => {
+    const c = rescue.carriers[i], n = c.carried.length, el = b.querySelector('.n'), total = rescue.stats.by[c.id] || 0;
     el.textContent = n; el.classList.toggle('on', n > 0);
+    b.querySelector('.tot').textContent = total;
+    b.setAttribute('aria-label', `${c.name}, ${total} cat${total === 1 ? '' : 's'} rescued`);
+    if (rescue.town) { b.classList.toggle('out', state !== 'title' && c.status === 'out' && i !== rescue.player); b.classList.toggle('busy', state === 'title' && c.status === 'in'); }
   });
 }
 const nameOf = (i) => FAMILY[i].name;
 function switchTo(i) {
-  if (i === rescue.player || !rescue) return;
+  if (!rescue) return;
+  if (rescue.town && state !== 'title') { i === rescue.player ? changeMe() : whereIs(i); return; }
+  if (i === rescue.player) return;
   rescue.setPlayer(i);
   save.me = i; persist();
   markMe();
@@ -297,7 +306,7 @@ function drawMap(cv, big) {
   c.fillStyle = '#fff'; c.font = "800 11px 'Baloo 2', sans-serif"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('HQ', hx, hz + 1);
   // family
   rescue.carriers.forEach((p, i) => {
-    if (i === rescue.player) return;
+    if (i === rescue.player || p.status === 'out') return;
     c.fillStyle = p.colour; c.strokeStyle = '#fff'; c.lineWidth = 2;
     const r = big ? 11 : 8, px = X(p.x), pz = Z(p.z);
     c.beginPath(); c.arc(px, pz, r + 1.5, 0, 7); c.fill();
@@ -355,20 +364,18 @@ function thumb(kindId) {
 }
 // Everyone's portrait, for the buttons and the map.
 const faces = [];
-function makeFaces() {
-  FAMILY.forEach((f) => {
-    const p = makePerson(f.id), head = p.tag.position.y * 0.62;   // just below the chin of this person
-    p.tag.visible = false; p.update(0.01, 0);
-    p.root.rotation.y = 0.18;
-    const img = new Image(); img.src = snap(p.root, [head + 0.12, 2.15, head], new THREE.Color(f.colour).lerp(new THREE.Color('#ffffff'), 0.55));
-    faces.push(img);
-  });
+function makeFace(f) {
+  const p = makePerson(f.id), head = p.tag.position.y * 0.62;   // just below the chin of this person
+  p.tag.visible = false; p.update(0.01, 0);
+  p.root.rotation.y = 0.18;
+  const img = new Image(); img.src = snap(p.root, [head + 0.12, 2.15, head], new THREE.Color(f.colour).lerp(new THREE.Color('#ffffff'), 0.55));
+  faces.push(img);
 }
 const SIGHT_NAME = Object.fromEntries(SIGHTS.map((s) => [s.id, s.name]));
 function openAlbum() {
   const grid = $('albumgrid'); grid.innerHTML = '';
   for (const k of KINDS) {
-    const got = save.stats.kinds[k.id], card = document.createElement('div');
+    const got = rescue.stats.kinds[k.id], card = document.createElement('div');
     const tag = `<span class="tag ${k.rarity}">${k.rarity === 'santa' ? 'Christmas' : k.rarity}</span>`;
     if (got) {
       card.className = 'card';
@@ -381,8 +388,8 @@ function openAlbum() {
     grid.appendChild(card);
   }
   $('albumtitle').textContent = `The Cat Album · ${kindsFound()} of ${TOTAL_KINDS} kinds`;
-  $('scores').innerHTML = `<span class="score" style="--c:#2b2140">${save.stats.total} cats rescued</span>` +
-    FAMILY.map((f) => `<span class="score" style="--c:${f.colour}">${f.name} ${save.stats.by[f.id] || 0}</span>`).join('');
+  $('scores').innerHTML = `<span class="score" style="--c:#2b2140">${rescue.stats.total} cats rescued</span>` +
+    FAMILY.map((f) => `<span class="score" style="--c:${f.colour}">${f.name} ${rescue.stats.by[f.id] || 0}</span>`).join('');
   openModal('albummodal');
 }
 function openModal(id) { closeModals(true); $(id).classList.add('show'); state = 'modal'; }
@@ -390,9 +397,12 @@ function closeModals(silent) {
   for (const m of document.querySelectorAll('.modal')) m.classList.remove('show');
   if (!silent && state === 'modal') state = 'play';
 }
+function endingSeen() { return rescue.town ? save.townEnding : rescue.stats.endingSeen; }
+function sawEnding() { if (rescue.town) save.townEnding = true; else rescue.stats.endingSeen = true; persist(); }
 function openMap() { openModal('mapmodal'); requestAnimationFrame(() => drawMap($('bigmap'), true)); }
 function showEnding() {
-  save.stats.endingSeen = true; persist();
+  if (state === 'title' || state === 'gone') return;
+  sawEnding();
   $('end-title').textContent = ENDING.title; $('end-body').textContent = ENDING.body; $('end-sign').textContent = ENDING.signoff;
   fanfare();
   openModal('ending');
@@ -429,6 +439,10 @@ function addPenCat(kind, x, z) {
   penCats.push(pc);
   while (penCats.length > 26) { const old = penCats.shift(); scene.remove(old.model.root); }
 }
+// The pen starts with the cats already rescued.
+function fillPen() {
+  for (const k of Object.entries(rescue.stats.kinds).flatMap(([k, v]) => Array(Math.min(4, v.n)).fill(k)).slice(-26)) addPenCat(k);
+}
 // A trail of points behind each family member, for their cats to follow.
 function trailPoint(trail, dist) {
   let left = dist;
@@ -449,7 +463,13 @@ function handleEvents() {
         const k = KIND[e.cat.kind];
         if (e.cat.special) toast(`You found <b>${e.cat.name}</b>, the ${k.name}!`, '#e0a400');
         else toast(`<b>${e.cat.name}</b> the ${k.name} is following you`, rescue.me.colour);
-      }
+      } else if (rescue.town && e.cat.special) toast(`<b>${nameOf(e.who)}</b> found ${e.cat.name}, the ${KIND[e.cat.kind].name}!`, FAMILY[e.who].colour);
+    } else if (e.type === 'joined') toast(`<b>${nameOf(e.who)}</b> has joined the rescue`, FAMILY[e.who].colour);
+    else if (e.type === 'left') toast(`<b>${nameOf(e.who)}</b> has gone for a rest`, FAMILY[e.who].colour);
+    else if (e.type === 'handoff' && rescue.town) {
+      const cats = `${e.n} cat${e.n > 1 ? 's' : ''}`;
+      if (e.from === rescue.player) { chime(); toast(`You gave ${cats} to <b>${nameOf(e.to)}</b>`, FAMILY[e.to].colour); }
+      else if (e.to === rescue.player) { chime(); toast(`<b>${nameOf(e.from)}</b> gave you ${cats}`, FAMILY[e.from].colour); }
     } else if (e.type === 'handoff') {
       chime();
       toast(`<b>${nameOf(e.to)}</b> is taking your ${e.n} cat${e.n > 1 ? 's' : ''} to the HQ`, FAMILY[e.to].colour);
@@ -458,12 +478,12 @@ function handleEvents() {
         const v = catViews.get(cat.id);
         if (v) { catViews.delete(cat.id); running.push({ v, kind: cat.kind, t: 0, fx: v.x, fz: v.z, tx: LM.pen.x + (Math.random() - 0.5) * 5, tz: LM.pen.z + (Math.random() - 0.5) * 4 }); }
       }
-      if (e.who === rescue.player || e.cats.length >= 3) toast(`<b>${nameOf(e.who)}</b> brought ${e.cats.length} cat${e.cats.length > 1 ? 's' : ''} home`, FAMILY[e.who].colour);
+      if (e.who === rescue.player || e.cats.length >= 3 || (rescue.town && e.cats.length)) toast(`<b>${nameOf(e.who)}</b> brought ${e.cats.length} cat${e.cats.length > 1 ? 's' : ''} home`, FAMILY[e.who].colour);
       if (e.who === rescue.player) chime();
       for (const id of e.newKinds) { toast(`New in the album: <b>${KIND[id].name}</b>!`, '#e0a400'); fanfare(); }
-      updateCounter(); persist();
+      updateCounter(); updateBadges(); persist();
     } else if (e.type === 'album') {
-      if (!save.stats.endingSeen) setTimeout(showEnding, 1200);
+      if (!endingSeen()) setTimeout(showEnding, 1200);
     }
   }
 }
@@ -498,20 +518,111 @@ function aimTitle() {
 
 // ---------- start ----------
 $('btn-start').onclick = () => {
+  sound.wake();                                 // needs a tap, so before any waiting
+  if (!rescue.town) { begin(); return; }
+  $('btn-start').disabled = true; $('btn-start').textContent = 'Joining…';
+  rescue.join();
+};
+// at: where you left off in the shared town, if you were only gone a moment
+function begin(at = null) {
   $('title').classList.add('hide');
   document.body.classList.remove('title');
   state = 'play';
   for (const c of titleCats) scene.remove(c.root);
   // carry on from where the title left everyone, seen from the same side
-  rescue.carriers.forEach((c, i) => { const p = people[i]; if (W.terrain.roomy(p.tx, p.tz, 0.4)) { c.x = p.tx; c.z = p.tz; c.heading = Math.PI; p.h = Math.PI; } });
-  flyT = 1.2;
+  rescue.carriers.forEach((c, i) => {
+    const p = people[i];
+    if (rescue.town ? i === rescue.player && !at : W.terrain.roomy(p.tx, p.tz, 0.4)) { c.x = p.tx; c.z = p.tz; c.heading = Math.PI; p.h = Math.PI; }
+  });
+  flyT = at ? 0 : 1.2;
   if (COARSE) document.body.classList.add('touch');
-  sound.wake();
   const me = rescue.me;
   yaw = Math.PI; pitch = 0.3;
+  markMe(); updateBadges(); updateCounter();
   showBanner(`You're ${me.name}`, 'Find the cats and bring them to the HQ!', 3200);
   setTimeout(() => $('hint').classList.add('fade'), 15000);
-};
+  if (rescue.town && rescue.albumDone() && !endingSeen()) setTimeout(() => { if (state === 'play') showEnding(); }, 2500);
+}
+
+// ---------- the shared town ----------
+let waited = 0;                                  // seconds on the title without a line to the town
+function startTown() {
+  document.body.classList.add('town');
+  const homes = FAMILY.map((_, i) => ({ x: TITLE.x - (i - 2) * 1.5, z: TITLE.z }));
+  rescue = makeNetGame({
+    connect: connectTown, key: PHONE, hq: HQ, homes,
+    onHello() { rememberCode(); if (!penCats.length) fillPen(); updateCounter(); updateBadges(); titleLine(); },
+    onLink(link) {
+      if (link === 'refused' && state === 'title') { $('townline').textContent = "This family link isn't right, so this is the one-player game."; goSolo(); return; }
+      if (link === 'old') { gone('The game has been updated', 'Refresh to get the new version. Nothing is lost.', 'Refresh'); return; }
+      titleLine();
+    },
+    onJoin: begin,
+    onTaken(i) {
+      titleLine();
+      ask(`Someone is playing ${nameOf(i)}`, `If that's you on another phone or computer, you can carry on here instead.`, 'Carry on here', () => { $('btn-start').disabled = true; rescue.join(true); }, 'Pick someone else');
+    },
+    onKicked(i) { gone(`${nameOf(i)} is playing somewhere else`, `${nameOf(i)} is now being played on another phone or computer.`, 'Back to the start'); },
+  });
+  rescue.open();
+  setInterval(() => { if (rescue.town) rescue.beat(); }, 1000);
+}
+// The line about the shared town on the title screen, and whether you can start.
+function titleLine() {
+  if (state !== 'title' || !rescue.town) return;
+  const open = rescue.link === 'open', inNow = rescue.carriers.filter((c) => c.status === 'in').map((c) => c.name);
+  const names = inNow.length > 1 ? `${inNow.slice(0, -1).join(', ')} and ${inNow.at(-1)} are` : `${inNow[0]} is`;
+  const line = open ? (inNow.length ? `${names} out looking for cats now` : "Nobody's out just now. The cats are waiting!")
+    : waited > 6 ? "Can't reach the shared town. Still trying…" : 'Finding the shared town…';
+  if ($('townline').textContent !== line) $('townline').textContent = line;
+  $('btn-solo').hidden = open || waited <= 6;
+  if (document.querySelector('#ask.show')) return;
+  $('btn-start').disabled = !open;
+  $('btn-start').textContent = !open ? 'One moment…' : rescue.stats.total ? 'Back to Falmouth' : 'Start the rescue';
+}
+// Play the one-player game, with its own save, when the town can't be reached.
+function goSolo() {
+  const me = rescue.player;
+  rescue.stop();
+  document.body.classList.remove('town');
+  rescue = makeRescue({ terrain: W.terrain, nav: W.nav, hq: HQ, start: START, stats: save.stats });
+  rescue.setPlayer(me);
+  for (const v of catViews.values()) scene.remove(v.model.root);
+  catViews.clear();
+  for (const c of penCats.splice(0)) scene.remove(c.model.root);
+  fillPen(); markMe(); updateCounter(); updateBadges();
+  for (const b of document.querySelectorAll('.who')) b.classList.remove('busy', 'out');
+  $('btn-solo').hidden = true; $('btn-start').disabled = false;
+  $('btn-start').textContent = save.stats.total ? 'Back to Falmouth' : 'Start the rescue';
+}
+$('btn-solo').onclick = () => { $('townline').textContent = 'Playing on your own. These cats are only on this phone.'; goSolo(); };
+function ask(title, body, yes, onYes, no) {
+  $('ask-title').textContent = title; $('ask-body').textContent = body; $('ask-yes').textContent = yes;
+  $('ask-no').hidden = !no; $('ask-no').textContent = no || '';
+  const back = state, shut = () => { $('ask').classList.remove('show'); if (state === 'modal') state = back; };
+  $('ask-yes').onclick = () => { shut(); onYes(); };
+  $('ask-no').onclick = () => { shut(); titleLine(); };
+  if (state === 'play') state = 'modal';
+  $('ask').classList.add('show');
+}
+function gone(title, body, button) {
+  closeModals(true);
+  state = 'gone';
+  rescue.stop();
+  ask(title, body, button, () => location.reload());
+}
+function changeMe() {
+  const n = rescue.me.carried.length;
+  ask('Change who you are?', n ? `${rescue.me.name}'s cats will wait where you are now.` : `${rescue.me.name} will go back to the HQ.`, 'Change', () => { state = 'gone'; rescue.leave(); setTimeout(() => location.reload(), 250); }, `Stay as ${rescue.me.name}`);
+}
+function whereIs(i) {
+  const c = rescue.carriers[i];
+  if (c.status !== 'in') { toast(`<b>${c.name}</b> isn't playing just now`, c.colour); return; }
+  const near = SIGHTS.reduce((a, b) => (Math.hypot(b.x - c.x, b.z - c.z) < Math.hypot(a.x - c.x, a.z - c.z) ? b : a));
+  toast(`<b>${c.name}</b> is near ${near.name}`, c.colour);
+}
+function giveCats() { const to = rescue.town && rescue.nearest(); if (to) rescue.give(to.i); }
+$('btn-give').onclick = giveCats;
 
 // ---------- resize and quality ----------
 let needsResize = false, baseRatio = 1, quality = 1;
@@ -606,7 +717,9 @@ function frame(now) {
     } else me.speedNow *= 0.8;
     me.moving = speed;
   }
-  if (state === 'play') { rescue.update(dt); hear(dt); }
+  if (rescue.town) rescue.update(dt, state === 'play');
+  else if (state === 'play') rescue.update(dt);
+  if (state === 'play') hear(dt);
   handleEvents();
 
   // ---- family figures ----
@@ -625,7 +738,9 @@ function frame(now) {
     p.model.tag.scale.copy(p.tagBase).multiplyScalar(Math.min(1, Math.max(0.25, toCam / 14)));
     // when a wall pushes the camera right up behind you, hide your own figure so it can't fill the screen
     p.model.root.visible = i !== rescue.player || toCam > 3.2;
-    const tr = trails[i], last = tr[tr.length - 1];
+    const tr = trails[i];
+    if (tr.length && Math.hypot(tr[tr.length - 1][0] - c.x, tr[tr.length - 1][1] - c.z) > 12) tr.length = 0;   // jumped across town
+    const last = tr[tr.length - 1];
     if (!last || Math.hypot(last[0] - c.x, last[1] - c.z) > 0.3) { tr.push([c.x, c.z]); if (tr.length > 120) tr.shift(); }
     // their cats follow in a line
     c.carried.forEach((cat, n) => {
@@ -644,6 +759,8 @@ function frame(now) {
   // waiting cats: idle animation, and turn to look at anyone near
   for (const cat of rescue.cats) if (cat.state === 'free') {
     const v = catView(cat);
+    // put down somewhere new: stay where it was left
+    if (v.x !== cat.x || v.z !== cat.z) { v.x = cat.x; v.z = cat.z; v.model.root.position.set(v.x, g.heightAt(v.x, v.z), v.z); }
     v.model.update(dt, 0, true);
     if (Math.hypot(cat.x - me.x, cat.z - me.z) < 6) {
       let dh = Math.atan2(me.x - cat.x, me.z - cat.z) - v.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
@@ -718,6 +835,11 @@ function frame(now) {
   renderer.render(scene, camera);
 
   // ---- HUD ----
+  if (state === 'title' && rescue.town) {
+    waited = rescue.link === 'open' ? 0 : waited + rawDt;
+    mapTimer -= dt;
+    if (mapTimer <= 0) { mapTimer = 0.3; if ($('btn-start').textContent !== 'Joining…' || rescue.link !== 'open') titleLine(); updateBadges(); updateCounter(); }
+  }
   if (state === 'play') {
     // which sight are we at?
     const here = SIGHTS.find((s) => Math.hypot(s.x - me.x, s.z - me.z) < s.r);
@@ -731,10 +853,16 @@ function frame(now) {
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
       $('arr').style.transform = `rotate(${Math.atan2(hx * rx + hz * rz, hx * fx + hz * fz)}rad)`;
       const full = n >= RULES.playerCap ? ' (full up!)' : '';
-      $('hqtext').textContent = `${n} cat${n > 1 ? 's' : ''}${full} · HQ ${Math.round(Math.hypot(hx, hz))} m · or hand them to the family`;
+      $('hqtext').textContent = `${n} cat${n > 1 ? 's' : ''}${full} · HQ ${Math.round(Math.hypot(hx, hz))} m · or ${rescue.town ? 'give them to someone' : 'hand them to the family'}`;
     }
     mapTimer -= dt;
-    if (mapTimer <= 0) { mapTimer = 0.2; drawMap($('minimap'), false); updateBadges(); }
+    if (mapTimer <= 0) {
+      mapTimer = 0.2; drawMap($('minimap'), false); updateBadges();
+      const to = rescue.town ? rescue.nearest() : null;
+      $('btn-give').classList.toggle('show', !!to);
+      if (to) $('btn-give').textContent = `Give ${n} cat${n > 1 ? 's' : ''} to ${to.name}`;
+      $('linkpill').classList.toggle('show', !!rescue.town && rescue.link !== 'open');
+    }
   }
 }
 
@@ -747,30 +875,58 @@ window.__cats = {
   info() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ratio: renderer.getPixelRatio() }; },
 };
 
+// ---------- loading ----------
+// A phone needs several seconds to build the town. Each step says how far it has got, then
+// waits for the screen to redraw, so it never looks stuck (a hidden tab never redraws: don't wait).
+const breathe = () => new Promise((done) => {
+  const next = () => setTimeout(done, 0);
+  if (document.hidden) next(); else { const late = setTimeout(done, 200); requestAnimationFrame(() => { clearTimeout(late); next(); }); }
+});
+async function loading(done) {
+  const b = $('btn-start'), pc = Math.round(done * 100);
+  b.textContent = `Loading Falmouth… ${pc}%`;
+  b.style.setProperty('--done', pc + '%');
+  await breathe();
+}
+const atMost = (ms, work) => Promise.race([work, new Promise((r) => setTimeout(r, ms))]);
+
 async function boot() {
-  try {
-    await Promise.race([Promise.all([document.fonts.load("800 40px 'Baloo 2'"), document.fonts.load("700 40px Caveat")]), new Promise((r) => setTimeout(r, 2500))]);
-  } catch { /* fonts are optional */ }
   if (COARSE) document.body.classList.add('touch');
+  const fonts = Promise.all([document.fonts.load("800 40px 'Baloo 2'"), document.fonts.load("700 40px Caveat")]).catch(() => { /* fonts are optional */ });
+  await loading(0.05);
   W = setupWorld();
-  world = buildWorld(scene, W);
-  rescue = makeRescue({ terrain: W.terrain, nav: W.nav, hq: HQ, start: START, stats: save.stats });
-  people = FAMILY.map((f) => { const model = makePerson(f.id); scene.add(model.root); return { model }; });
+  await loading(0.2);
+  await atMost(2500, fonts);                     // the shop signs are painted with them
+  world = await buildWorld(scene, W, (done) => loading(0.2 + 0.4 * done));
+  await loading(0.6);
+  people = [];
+  for (const f of FAMILY) { const model = makePerson(f.id); scene.add(model.root); people.push({ model }); }
   trails = FAMILY.map(() => []);
-  rescue.setPlayer(Math.min(FAMILY.length - 1, save.me || 0));
-  // the pen starts with the cats already rescued
-  const home = Object.entries(save.stats.kinds).flatMap(([k, v]) => Array(Math.min(4, v.n)).fill(k)).slice(-26);
-  for (const k of home) addPenCat(k);
   buildMapBase();
-  makeFaces();
+  await loading(0.7);
+  for (const f of FAMILY) { makeFace(f); await loading(0.7 + 0.03 * faces.length); }
+  resize();
+  await loading(0.88);
+  // The graphics card gets its programs ready in the background; drawing first would freeze the page for it.
+  try { await atMost(15000, renderer.compileAsync(scene, camera)); } catch { /* the first picture does it instead */ }
+  await loading(0.97);
+
+  // From here to the first picture nothing waits: the shared town may answer at any moment.
+  const town = !!(TOWN_URL && CODE);
+  if (town) startTown(); else rescue = makeRescue({ terrain: W.terrain, nav: W.nav, hq: HQ, start: START, stats: save.stats });
+  rescue.setPlayer(Math.min(FAMILY.length - 1, save.me || 0));
+  fillPen();
   familyButtons($('family'), switchTo);
   familyButtons($('pickrow'), (i) => { switchTo(i); });
   markMe();
   $('btn-sound').textContent = save.muted ? 'Sound off' : 'Sound on';
-  resize();
-  updateCounter();
-  $('btn-start').textContent = save.stats.total ? 'Back to Falmouth' : 'Start the rescue';
-  $('btn-start').disabled = false;
-  requestAnimationFrame((now) => { lastNow = now; frame(now); });
+  updateCounter(); updateBadges();
+  $('btn-start').classList.remove('loading');
+  if (town) titleLine();
+  else { $('btn-start').textContent = rescue.stats.total ? 'Back to Falmouth' : 'Start the rescue'; $('btn-start').disabled = false; }
+  requestAnimationFrame((now) => {
+    lastNow = now; frame(now);
+    setTimeout(() => { document.querySelector('#title .ver').textContent += ` · ready in ${Math.round(performance.now() / 1000)} s`; }, 0);
+  });
 }
-boot();
+boot().catch((e) => { console.error(e); window.loadFailed(e.message); });

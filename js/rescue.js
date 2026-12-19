@@ -27,6 +27,19 @@ export function freshStats() {
   return { total: 0, by: Object.fromEntries(FAMILY.map((f) => [f.id, 0])), kinds: {}, endingSeen: false };
 }
 
+// Count one cat brought home. The finder gets the credit. True if its kind is new to the album.
+export function countRescue(stats, cat) {
+  const finder = FAMILY[cat.finder].id;
+  stats.total++;
+  stats.by[finder] = (stats.by[finder] || 0) + 1;
+  const isNew = !stats.kinds[cat.kind];
+  const k = stats.kinds[cat.kind] ||= { n: 0, first: finder, names: [] };
+  k.n++;
+  if (!k.names.includes(cat.name)) k.names.push(cat.name);
+  if (k.names.length > 12) k.names.shift();
+  return isNew;
+}
+
 export function makeRescue({ terrain, nav, hq, start, rand = Math.random, stats = freshStats(), rules = {} }) {
   const R = { ...RULES, ...rules };
   const clear = (ax, az, bx, bz) => terrain.clearLine(ax, az, bx, bz);
@@ -106,14 +119,7 @@ export function makeRescue({ terrain, nav, hq, start, rand = Math.random, stats 
     const newKinds = [];
     for (const cat of done) {
       cat.state = 'home';
-      stats.total++;
-      const finder = FAMILY[cat.finder].id;
-      stats.by[finder] = (stats.by[finder] || 0) + 1;
-      let k = stats.kinds[cat.kind];
-      if (!k) { k = stats.kinds[cat.kind] = { n: 0, first: finder, names: [] }; newKinds.push(cat.kind); }
-      k.n++;
-      if (!k.names.includes(cat.name)) k.names.push(cat.name);
-      if (k.names.length > 12) k.names.shift();
+      if (countRescue(stats, cat)) newKinds.push(cat.kind);
       const s = specials.find((q) => q.cat === cat);
       if (s) { s.cat = null; s.back = time + R.specialBack; }
     }
