@@ -25,7 +25,7 @@ export function makeHub(room, conns, clock = Date.now) {
       room.tick(now);
       flush();
       set(c, { hi: true, who: -1, key: String(m.key || '').slice(0, 40) });
-      send(c, { t: 'hi', stats: room.stats, who: room.statuses() });
+      send(c, { t: 'hi', now, stats: room.stats, who: room.statuses() });
       return;
     }
     if (!c.data.hi) return;
@@ -39,10 +39,10 @@ export function makeHub(room, conns, clock = Date.now) {
       if (!r.ok) { send(c, { t: 'taken', who: want }); return; }
       for (const o of conns()) if (o !== c && o.data.who === want) { set(o, { who: -1 }); send(o, { t: 'kicked' }); }
       set(c, { who: want });
-      send(c, { t: 'in', who: want, at: r.at, ...room.snapshot() });
+      send(c, { t: 'in', now, who: want, at: r.at, ...room.snapshot() });
       return;
     }
-    if (m.t === 'b') send(c, { t: 'b' });
+    if (m.t === 'b') send(c, { t: 'b', now });        // now: so phones know where the dogs are
     if (who < 0) return;
     if (m.t === 'leave') { set(c, { who: -1 }); room.leave(who, now); flush(); return; }
     if (m.t === 'away') { room.lost(who, now); flush(); return; }
@@ -51,7 +51,9 @@ export function makeHub(room, conns, clock = Date.now) {
     // everything else can carry where the player is
     const moved = room.move(who, m.x, m.z, m.h, now);
     if (m.t === 'pick') room.pick(who, m.id);
-    else if (m.t === 'give') room.give(who, m.to);
+    else if (m.t === 'give') room.give(who, m.to, now);
+    else if (m.t === 'steal') room.steal(who, m.from, now);
+    else if (m.t === 'dog') room.scatter(who, m.dog, now);
     else if (m.t === 'home') room.home(who, now);
     if (moved && m.t === 'p') {
       const p = room.people[who], msg = { t: 'p', i: who, x: p.x, z: p.z, h: p.h };

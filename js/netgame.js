@@ -4,6 +4,7 @@
 import { RULES, freshStats } from './rescue.js';
 import { FAMILY } from './family.js';
 import { KINDS } from './cats-data.js';
+import { dogNear } from './dogs.js';
 import { PROTO, BEAT_MS, SEND_MS } from './proto.js';
 
 const QUIET_MS = 20000;      // nothing back from the server for this long: the line is dead
@@ -19,6 +20,8 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
   }));
   let player = 0, joined = false, wanted = false, hidden = false, link = 'joining', sock = null, tries = 0, retry = 0, stopped = false;
   let heardAt = 0, beatAt = 0, sentAt = -1e9, sent = { x: NaN, z: NaN }, still = true;
+  let ahead = null, calmTill = 0;          // the server's clock minus ours; when the dogs stop ignoring us
+  const safeTill = FAMILY.map(() => 0);    // nobody can pinch from them, or be pinched by them, until then
   const asked = new Map();   // what we've asked the server for, so we don't ask 60 times a second
 
   const setLink = (l) => { if (l !== link) { link = l; onLink(l); } };
@@ -74,7 +77,12 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
   const lead = (cat, who) => { unlead(cat); cat.state = 'carried'; cat.by = who; carriers[who].carried.push(cat); };
   const addCat = (c) => { const cat = { ...c, state: 'free' }; cats.push(cat); return cat; };
 
+  const dogTime = () => (clock() + (ahead ?? 0)) / 1000;
+  const makeSafe = (...who) => { for (const i of who) safeTill[i] = clock() + R.safe * 1000; };
+  const nearHq = (c) => dist(c, door) < R.safeHq;
+
   function hear(m) {
+    if (m.now) ahead = m.now - clock();
     if (m.t === 'b') return;
     if (m.t === 'old') { stopped = true; setLink('old'); return; }
     if (m.t === 'hi') {
@@ -115,7 +123,15 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
     if (!joined) return;
     if (m.t === 'p') { if (m.i !== player) step(carriers[m.i], m); return; }
     if (m.t === 'cat') { events.push({ type: 'spawn', cat: addCat(m.cat) }); return; }
+    if (m.t === 'dog') {
+      const gone = [];
+      for (const { id, x, z } of m.cats) { const cat = byId(id); if (cat) { unlead(cat); cat.state = 'free'; cat.by = cat.finder = -1; cat.x = x; cat.z = z; gone.push(cat); } }
+      if (m.who === player) calmTill = clock() + R.calm * 1000;
+      events.push({ type: 'scatter', who: m.who, dog: m.dog, cats: gone });
+      return;
+    }
     if (m.t === 'give') {
+      makeSafe(m.from, m.to);
       for (const id of m.ids) { const cat = byId(id); if (cat) lead(cat, m.to); }
       events.push({ type: 'handoff', from: m.from, to: m.to, n: m.ids.length });
       return;
@@ -123,6 +139,7 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
     const cat = byId(m.id);
     if (!cat) return;
     if (m.t === 'pick') { lead(cat, m.who); if (cat.finder < 0) cat.finder = m.who; events.push({ type: 'pickup', cat, who: m.who }); }
+    if (m.t === 'steal') { lead(cat, m.to); cat.finder = m.to; makeSafe(m.from, m.to); events.push({ type: 'steal', from: m.from, to: m.to, cat }); }
     if (m.t === 'down') { unlead(cat); cat.state = 'free'; cat.by = cat.finder = -1; cat.x = m.x; cat.z = m.z; }
   }
   const albumDone = () => KINDS.every((k) => stats.kinds[k.id]);
@@ -149,6 +166,8 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
     if (c.moving < 0.05) c.moving = 0;
   }
 
+  const isSafe = (i) => clock() < safeTill[i];
+
   // ---------- each frame ----------
   function update(dt, active = true) {
     if (!joined) return;
@@ -158,6 +177,15 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
     if (active) {
       if (me.carried.length < R.playerCap) for (const cat of cats) if (cat.state === 'free' && dist(cat, me) < R.pickR) ask('cat' + cat.id, { t: 'pick', id: cat.id });
       if (me.carried.length && dist(me, door) < R.hqR) ask('home', { t: 'home' });
+      else if (me.carried.length && now >= calmTill && ahead !== null) {
+        const dog = dogNear(me.x, me.z, dogTime(), R.dogR);
+        if (dog >= 0) ask('dog', { t: 'dog', dog });
+      }
+      // only if you walk into them: standing about, you never pinch by accident
+      if (me.moving > 1 && me.carried.length < R.playerCap && !isSafe(player) && !nearHq(me)) {
+        const c = carriers.find((o) => o !== me && o.status === 'in' && o.carried.length && !isSafe(o.i) && !nearHq(o) && dist(o, me) < R.stealR);
+        if (c) ask('steal', { t: 'steal', from: c.i }, 500);
+      }
     }
     if (now - sentAt >= SEND_MS) {
       const moved = !(Math.hypot(me.x - sent.x, me.z - sent.z) < 0.05);
@@ -202,6 +230,7 @@ export function makeNetGame({ connect, key, hq, homes, onHello = () => {}, onLin
       return best;
     },
     give(to) { ask('give', { t: 'give', to }, 500); },
+    get dogTime() { return dogTime(); }, get calm() { return clock() < calmTill; }, isSafe,
     get link() { return link; }, get joined() { return joined; },
     get player() { return player; }, get me() { return carriers[player]; },
   };

@@ -9,6 +9,8 @@ import { makeRescue, freshStats, RULES } from './rescue.js';
 import { makePerson } from './people.js';
 import { makeCat } from './catmodel.js';
 import { FAMILY } from './family.js';
+import { DOGS, dogAt } from './dogs.js';
+import { makeDog } from './dogmodel.js';
 import { KINDS, KIND } from './cats-data.js';
 import { HQ, START, SIGHTS, PATHS, POND, DOCKS } from './sights.js';
 import { LM } from './solids.js';
@@ -299,6 +301,14 @@ function drawMap(cv, big) {
     c.fillStyle = cat.special ? '#ffd23f' : '#ff4f8b'; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
     c.beginPath(); c.arc(X(cat.x), Z(cat.z), cat.special ? 4.5 : 3, 0, 7); c.fill(); c.stroke();
   }
+  // dogs: a brown paw print
+  DOGS.forEach((d, i) => {
+    const p = dogAt(i, rescue.dogTime), px = X(p.x), pz = Z(p.z);
+    c.fillStyle = '#8a5a34'; c.strokeStyle = '#fff'; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(px, pz, 6.5, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(px, pz + 1.4, 2.4, 1.9, 0, 0, 7); c.fill();
+    for (const [ox, oy] of [[-2.7, -1], [-0.95, -2.7], [0.95, -2.7], [2.7, -1]]) { c.beginPath(); c.arc(px + ox, pz + oy, 0.95, 0, 7); c.fill(); }
+  });
   // HQ
   const hx = X(HQ.x), hz = Z(HQ.z);
   c.fillStyle = '#e8436f'; c.strokeStyle = '#fff'; c.lineWidth = 2;
@@ -468,7 +478,16 @@ function handleEvents() {
     else if (e.type === 'left') toast(`<b>${nameOf(e.who)}</b> has gone for a rest`, FAMILY[e.who].colour);
     else if (e.type === 'dropped') toast(`<b>${nameOf(e.who)}</b> has lost the connection`, FAMILY[e.who].colour);
     else if (e.type === 'back') toast(`<b>${nameOf(e.who)}</b> is back`, FAMILY[e.who].colour);
-    else if (e.type === 'handoff' && rescue.town) {
+    else if (e.type === 'scatter') {
+      const mine = e.who === rescue.player, dog = DOGS[e.dog].name, n = e.cats.length;
+      if (mine) { barkAt(e.dog); setTimeout(() => meow(1.5), 350); }
+      if (n) toast(mine ? `<b>${dog}</b> scared your cat${n > 1 ? 's' : ''}! Quick, round ${n > 1 ? 'them' : 'it'} up` : `<b>${dog}</b> scattered ${nameOf(e.who)}'s cats`, mine ? '#8a5a34' : FAMILY[e.who].colour);
+    } else if (e.type === 'steal') {
+      const cat = `<b>${e.cat.name}</b>`;
+      if (e.to === rescue.player) { meow(1.2); toast(`You pinched ${cat} from ${nameOf(e.from)}! Now get to the HQ`, FAMILY[e.to].colour); }
+      else if (e.from === rescue.player) { meow(0.8); toast(`<b>${nameOf(e.to)}</b> pinched ${cat} from you! You can chase in ${RULES.safe} seconds`, FAMILY[e.to].colour); }
+      else toast(`<b>${nameOf(e.to)}</b> pinched ${cat} from ${nameOf(e.from)}`, FAMILY[e.to].colour);
+    } else if (e.type === 'handoff' && rescue.town) {
       const cats = `${e.n} cat${e.n > 1 ? 's' : ''}`;
       if (e.from === rescue.player) { chime(); toast(`You gave ${cats} to <b>${nameOf(e.to)}</b>`, FAMILY[e.to].colour); }
       else if (e.to === rescue.player) { chime(); toast(`<b>${nameOf(e.from)}</b> gave you ${cats}`, FAMILY[e.from].colour); }
@@ -488,6 +507,40 @@ function handleEvents() {
       if (!endingSeen()) setTimeout(showEnding, 1200);
     }
   }
+}
+
+// ---------- the dogs ----------
+const dogViews = [], told = new Set();          // told: tips already given this visit
+const barkAt = (i) => { dogViews[i]?.model.bark(); sound.bark({ labrador: 0.8, bulldog: 0.7, dalmatian: 1, corgi: 1.25, terrier: 1.5 }[DOGS[i].breed]); };
+function tip(id, text, colour) { if (!told.has(id)) { told.add(id); toast(text, colour); } }
+function moveDogs(dt, me) {
+  const g = W.terrain, wary = state === 'play' && me.carried.length > 0 && !rescue.calm;
+  DOGS.forEach((d, i) => {
+    const at = dogAt(i, rescue.dogTime), v = dogViews[i], away = Math.hypot(at.x - me.x, at.z - me.z);
+    v.model.root.visible = away < 130;
+    if (!v.model.root.visible) return;
+    let turn = at.h - v.h; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); v.h += turn * (1 - Math.exp(-dt * 6));
+    v.model.root.position.set(at.x, g.heightAt(at.x, at.z), at.z); v.model.root.rotation.y = v.h;
+    // it has seen your cats: it looks at you and barks, so you get fair warning
+    const seen = wary && away < 12;
+    let look = null;
+    if (seen) { look = Math.atan2(me.x - at.x, me.z - at.z) - v.h; look = Math.atan2(Math.sin(look), Math.cos(look)); }
+    v.model.update(dt, at.moving, look);
+    v.wait -= dt;
+    if (seen && v.wait <= 0) { v.wait = 2.2; barkAt(i); tip('dog', `Mind <b>${d.name}</b>! Cats run off if a dog gets too close`, '#8a5a34'); }
+  });
+}
+// A ring round the feet of anyone who can't be pinched from just now.
+const safeRings = FAMILY.map((f) => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: f.colour, transparent: true, opacity: 0.85, depthWrite: false }));
+  m.visible = false; scene.add(m); return m;
+});
+function drawRings() {
+  rescue.carriers.forEach((c, i) => {
+    const r = safeRings[i];
+    r.visible = state !== 'title' && c.status !== 'out' && rescue.isSafe(i);
+    if (r.visible) { r.position.set(c.x, W.terrain.heightAt(c.x, c.z) + 0.08, c.z); r.scale.setScalar(1 + Math.sin(t * 7) * 0.08); }
+  });
 }
 
 // ---------- the title: the family and a few cats lined up outside the HQ ----------
@@ -772,12 +825,18 @@ function frame(now) {
     });
   });
   if (state === 'title') poseTitle(dt);
+  moveDogs(dt, me); drawRings();
   // waiting cats: idle animation, and turn to look at anyone near
   for (const cat of rescue.cats) if (cat.state === 'free') {
     const v = catView(cat);
-    // put down somewhere new: stay where it was left
-    if (v.x !== cat.x || v.z !== cat.z) { v.x = cat.x; v.z = cat.z; v.model.root.position.set(v.x, g.heightAt(v.x, v.z), v.z); }
-    v.model.update(dt, 0, true);
+    // put down, or frightened off: run to where it's waiting now
+    const rx = cat.x - v.x, rz = cat.z - v.z, far = Math.hypot(rx, rz), run = far > 25 ? far : Math.min(far, 11 * dt);
+    if (far > 0) {
+      v.x += rx / far * run; v.z += rz / far * run;
+      if (far > 0.1) v.h = Math.atan2(rx, rz);
+      v.model.root.position.set(v.x, g.heightAt(v.x, v.z), v.z); v.model.root.rotation.y = v.h;
+    }
+    v.model.update(dt, far > 0.1 ? 9 : 0, true);
     if (Math.hypot(cat.x - me.x, cat.z - me.z) < 6) {
       let dh = Math.atan2(me.x - cat.x, me.z - cat.z) - v.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
       v.h += dh * (1 - Math.exp(-dt * 3)); v.model.root.rotation.y = v.h;
@@ -877,6 +936,8 @@ function frame(now) {
       mapTimer = 0.2; drawMap($('minimap'), false); updateBadges();
       const to = rescue.town ? rescue.nearest() : null;
       $('btn-give').classList.toggle('show', !!to);
+      const mark = rescue.town && !rescue.isSafe(rescue.player) && rescue.carriers.find((o) => o !== me && o.status === 'in' && o.carried.length && !rescue.isSafe(o.i) && Math.hypot(o.x - me.x, o.z - me.z) < 9);
+      if (mark) tip('steal', `Walk into <b>${mark.name}</b> to pinch a cat!`, mark.colour);
       if (to) $('btn-give').textContent = `Give ${n} cat${n > 1 ? 's' : ''} to ${to.name}`;
     }
   }
@@ -918,6 +979,7 @@ async function boot() {
   people = [];
   for (const f of FAMILY) { const model = makePerson(f.id); scene.add(model.root); people.push({ model }); }
   trails = FAMILY.map(() => []);
+  DOGS.forEach((d, i) => { const model = makeDog(d.breed, d.name); scene.add(model.root); dogViews.push({ model, h: dogAt(i, 0).h, wait: 0 }); });
   buildMapBase();
   await loading(0.7);
   for (const f of FAMILY) { makeFace(f); await loading(0.7 + 0.03 * faces.length); }

@@ -66,6 +66,18 @@ export function makeSound(muted, makeCtx = () => new (window.AudioContext || win
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
     o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 0.6);
   }
+  // A dog's bark: two gruff barks, higher for little dogs.
+  function bark(pitch = 1, vol = 1) {
+    const a = audio(); if (!a) return;
+    for (const wait of [0, 0.2]) {
+      const t = a.currentTime + wait, o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(240 * pitch, t); o.frequency.linearRampToValueAtTime(390 * pitch, t + 0.03); o.frequency.exponentialRampToValueAtTime(150 * pitch, t + 0.13);
+      f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(700 * pitch, t); f.frequency.linearRampToValueAtTime(1100 * pitch, t + 0.04); f.frequency.linearRampToValueAtTime(500 * pitch, t + 0.13);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3 * vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 0.17);
+    }
+  }
   function notes(list, type, len, vol) {
     const a = audio(); if (!a) return;
     list.forEach((n, i) => {
@@ -146,7 +158,7 @@ export function makeSound(muted, makeCtx = () => new (window.AudioContext || win
     }
   }
   return {
-    wake: audio, hush, update, meow,
+    wake: audio, hush, update, meow, bark,
     chime: () => notes([76, 81, 84], 'sine', 0.12, 0.12),
     fanfare: () => notes([72, 76, 79, 84, 79, 84], 'triangle', 0.13, 0.16),
   };

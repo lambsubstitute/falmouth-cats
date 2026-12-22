@@ -6,6 +6,7 @@ import { KINDS, KIND, NAMES, SPECIAL_NAMES } from '../js/cats-data.js';
 import { FAMILY } from '../js/family.js';
 import { RULES, countRescue, freshStats } from '../js/rescue.js';
 import { HQ } from '../js/sights.js';
+import { DOGS, dogAt, boltTo } from '../js/dogs.js';
 
 export const ROOM_RULES = {
   baseCats: 12, catsEach: 4,   // ordinary cats waiting: 16 with one player, 32 with five
@@ -29,9 +30,14 @@ export function makeRoom({ spots, rand = Math.random, saved = null, now = 0, rul
   const { stats, people } = S;
   const out = [];              // messages for everyone playing
   let dirty = !saved;          // something worth saving has changed
+  // Short timers, not saved: until when nobody can pinch from or be pinched by a player, and
+  // until when the dogs leave them alone.
+  const safe = people.map(() => 0), calm = people.map(() => 0);
   const say = (m) => { out.push(m); dirty = true; };
 
-  const led = (who) => S.cats.filter((c) => c.by === who);
+  // The cats someone leads, first to last in the line.
+  const led = (who) => S.cats.filter((c) => c.by === who).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+  const lead = (c, who) => { c.by = who; c.seq = S.seq = (S.seq || 0) + 1; };
   const playing = () => people.filter((p) => p.status === 'in').length;
   const statuses = () => people.map((p) => p.status);
 
@@ -103,16 +109,41 @@ export function makeRoom({ spots, rand = Math.random, saved = null, now = 0, rul
     const p = people[who], c = S.cats.find((k) => k.id === id);
     if (p?.status !== 'in' || !c || c.by >= 0) return false;       // someone else got there first
     if (led(who).length >= R.playerCap || dist(p, c) > R.pickR + R.slack) return false;
-    c.by = who;
+    lead(c, who);
     if (c.finder < 0) c.finder = who;
     say({ t: 'pick', id, who });
     return true;
   }
-  function give(who, to) {
+  // Walk into someone to pinch the last cat in their line. It's yours then, credit and all.
+  // Neither of you can pinch or be pinched from for a few seconds, and never by the HQ.
+  function steal(who, from, now) {
+    const a = people[who], b = people[from];
+    if (who === from || a?.status !== 'in' || b?.status !== 'in' || now < safe[who] || now < safe[from]) return false;
+    if (dist(a, b) > R.stealR + R.slack || dist(a, HOME) < R.safeHq || dist(b, HOME) < R.safeHq) return false;
+    const c = led(from).at(-1);
+    if (!c || led(who).length >= R.playerCap) return false;
+    lead(c, who); c.finder = who;
+    safe[who] = safe[from] = now + R.safe * 1000;
+    say({ t: 'steal', from, to: who, id: c.id });
+    return true;
+  }
+  // A dog has got too close: the cats bolt to places nearby, for anyone to pick up.
+  function scatter(who, dog, now) {
+    const p = people[who], mine = led(who);
+    if (p?.status !== 'in' || !DOGS[dog] || !mine.length || now < calm[who]) return 0;
+    if (dist(p, dogAt(dog, now / 1000)) > R.dogR + R.slack) return 0;
+    calm[who] = now + R.calm * 1000;
+    const to = boltTo(dog, p.x, p.z, mine.length, S.cats.filter((c) => c.by < 0)), gone = mine.slice(0, to.length);
+    gone.forEach((c, n) => { c.by = c.finder = -1; c.x = to[n].x; c.z = to[n].z; });
+    say({ t: 'dog', who, dog, cats: gone.map((c) => ({ id: c.id, x: c.x, z: c.z })) });
+    return gone.length;
+  }
+  function give(who, to, now = 0) {
     const a = people[who], b = people[to];
     if (who === to || a?.status !== 'in' || b?.status !== 'in' || dist(a, b) > R.handR + R.slack) return 0;
     const mine = led(who).slice(0, R.playerCap - led(to).length);
-    for (const c of mine) c.by = to;
+    for (const c of mine) lead(c, to);
+    if (mine.length) safe[who] = safe[to] = now + R.safe * 1000;     // no pinching them straight back
     if (mine.length) say({ t: 'give', from: who, to, ids: mine.map((c) => c.id) });
     return mine.length;
   }
@@ -151,12 +182,12 @@ export function makeRoom({ spots, rand = Math.random, saved = null, now = 0, rul
   if (!saved) { for (let i = 0; i < R.startCats; i++) spawn(0); tick(now); }
 
   return {
-    R, stats, people, tick, join, lost, leave, move, pick, give, home, statuses, led,
+    R, stats, people, tick, join, lost, leave, move, pick, give, steal, scatter, home, statuses, led,
     get cats() { return S.cats; },
     // Messages since last time.
     take: () => out.splice(0),
     // Everything a newcomer needs to see. Keys stay here.
-    snapshot: () => ({ stats, cats: S.cats, people: people.map((p) => ({ s: p.status, x: p.x, z: p.z, h: p.h })) }),
+    snapshot: () => ({ stats, cats: [...S.cats].sort((a, b) => (a.seq || 0) - (b.seq || 0)), people: people.map((p) => ({ s: p.status, x: p.x, z: p.z, h: p.h })) }),
     // The state to store, or null if nothing has changed since last time.
     toSave() { if (!dirty) return null; dirty = false; return S; },
     // After a sleep or a restart: who still has a line open?

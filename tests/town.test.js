@@ -8,6 +8,7 @@ import { makeNetGame } from '../js/netgame.js';
 import { HQ } from '../js/sights.js';
 import { FAMILY } from '../js/family.js';
 import { rng } from '../js/geom.js';
+import { dogAt } from '../js/dogs.js';
 
 // A whole town in memory: the real room and hub, and real phones' code, joined
 // by pretend sockets. lag is in pretend milliseconds each way.
@@ -117,8 +118,9 @@ test('giving cats: the finder keeps the credit', () => {
   a.g.give(1); T.run(0.2);
   assert.equal(b.g.me.carried.length, 3);
   assert.equal(a.g.me.carried.length, 0);
-  a.goto(b.g.me.x, b.g.me.z); T.run(2);
-  assert.equal(b.g.me.carried.length, 3, 'bumping into each other swaps nothing');
+  a.g.me.moving = 7; a.goto(b.g.me.x, b.g.me.z); T.run(2);
+  assert.equal(b.g.me.carried.length, 3, 'no pinching back what you just gave');
+  a.g.me.moving = 0;
   b.goto(...HQ.door); T.run(0.3);
   assert.equal(a.g.stats.by.susie, 3);
   assert.equal(a.g.stats.by.steve, 0);
@@ -276,4 +278,31 @@ test('everyone is told when someone loses the connection and when they return', 
   assert.equal(a.g.link, 'open');
   assert.ok(a.g.joined);
   assert.deepEqual(b.g.events.map((e) => [e.type, e.who]), [['back', 3]]);
+});
+
+test('walking into someone pinches a cat, everyone sees it, and it is fair', () => {
+  const T = makeTown({ lag: 60 }), a = T.phone(), b = T.phone(), c = T.phone();
+  a.play(0); b.play(1); c.play(2); collect(T, a, 3);
+  a.goto(100, 30); b.goto(130, 30); c.goto(300, 160); T.run(1);
+  b.goto(100.5, 30); T.run(1);
+  assert.equal(b.g.me.carried.length, 0, 'standing by someone pinches nothing');
+  b.g.me.moving = 7; a.g.me.moving = 7; T.run(4);
+  for (const p of [a, b, c]) assert.deepEqual(p.g.carriers.slice(0, 2).map((k) => k.carried.length), [2, 1]);
+  assert.ok(a.g.isSafe(0) && a.g.isSafe(1) && c.g.isSafe(1));
+  T.run(3);
+  const n = [a.g.carriers[0].carried.length, a.g.carriers[1].carried.length];
+  assert.equal(n[0] + n[1], 3); assert.notDeepEqual(n, [2, 1], 'after five seconds it is open again');
+});
+
+test('every phone and the server agree where the dogs are, and a dog scatters a line of cats', () => {
+  const T = makeTown({ lag: 60 }), a = T.phone(), b = T.phone();
+  a.play(0); b.play(1); collect(T, a, 4); T.run(9);
+  for (const p of [a, b]) assert.ok(Math.abs(p.g.dogTime - T.now / 1000) < 0.2);
+  const d = dogAt(2, a.g.dogTime); a.goto(d.x + 0.5, d.z); T.run(0.5);
+  assert.equal(a.g.me.carried.length, 0);
+  assert.ok(a.g.calm && !b.g.calm);
+  const e = b.g.events.find((k) => k.type === 'scatter');
+  assert.equal(e.cats.length, 4);
+  for (const cat of e.cats) assert.ok(Math.hypot(cat.x - d.x, cat.z - d.z) < 16);
+  assert.deepEqual(a.g.cats.map((k) => [k.id, k.x, k.state]).sort(), b.g.cats.map((k) => [k.id, k.x, k.state]).sort());
 });

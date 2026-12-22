@@ -4,6 +4,7 @@
 import { KINDS, KIND, NAMES, SPECIAL_NAMES } from './cats-data.js';
 import { FAMILY } from './family.js';
 import { along, pathLength } from './geom.js';
+import { dogNear, boltTo } from './dogs.js';
 
 export const RULES = {
   maxFree: 16,          // ordinary cats waiting to be found at once
@@ -19,6 +20,11 @@ export const RULES = {
   santaChance: 0.05,    // per new cat, once he can
   uncommon: 0.2,        // share of new cats that are uncommon kinds
   spawnAway: 22,        // new cats never pop up this close to anyone
+  dogR: 2.2,            // a dog this close makes your cats scatter
+  calm: 12,             // seconds the dogs then leave you alone, to round them up
+  stealR: 1.6,          // shared town: walk into someone this close to pinch a cat
+  safe: 5,              // seconds before either of you can pinch or be pinched from again
+  safeHq: 14,           // no pinching this close to the HQ door
 };
 
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -56,7 +62,7 @@ export function makeRescue({ terrain, nav, hq, start, rand = Math.random, stats 
       carried: [], ai: i !== 0, task: null, path: null, len: 0, s: 0, anchor: null, wait: 0.5 + i * 0.7, mustDeliver: false, lost: 0,
     };
   });
-  let player = 0;
+  let player = 0, calmTill = 0;
 
   // ---------- cats ----------
   const commons = KINDS.filter((k) => k.rarity === 'common'), uncommons = KINDS.filter((k) => k.rarity === 'uncommon');
@@ -127,6 +133,22 @@ export function makeRescue({ terrain, nav, hq, start, rand = Math.random, stats 
     if (albumDone() && !stats.endingSeen) events.push({ type: 'album' });
   }
   const albumDone = () => KINDS.every((k) => stats.kinds[k.id]);
+
+  // A dog frightens the player's cats. They run off a little way and wait to be found again.
+  // (The rest of the family are good with dogs.)
+  function mindTheDogs() {
+    const me = carriers[player];
+    if (!me.carried.length || time < calmTill) return;
+    const dog = dogNear(me.x, me.z, time, R.dogR);
+    if (dog < 0) return;
+    calmTill = time + R.calm;
+    const to = boltTo(dog, me.x, me.z, me.carried.length, cats.filter((c) => c.state === 'free')), gone = me.carried.splice(0, to.length);
+    gone.forEach((cat, n) => {
+      cat.state = 'free'; cat.by = cat.finder = cat.claim = -1;
+      cat.x = to[n].x; cat.z = to[n].z; cat.anchor = nav.anchor(cat.x, cat.z, clear) || nav.anchor(cat.x, cat.z, null);
+    });
+    events.push({ type: 'scatter', who: player, dog, cats: gone });
+  }
 
   // ---------- the family's own minds ----------
   function setPath(c, pts) {
@@ -214,6 +236,7 @@ export function makeRescue({ terrain, nav, hq, start, rand = Math.random, stats 
       if (me.carried.length >= R.playerCap) break;
       if (cat.state === 'free' && dist2(cat, me) < R.pickR * R.pickR) pickUp(me, cat);
     }
+    mindTheDogs();
     // hand your cats to a family member you bump into
     if (me.carried.length) for (const c of carriers) {
       if (c === me || dist2(c, me) > R.handR * R.handR) continue;
@@ -251,5 +274,8 @@ export function makeRescue({ terrain, nav, hq, start, rand = Math.random, stats 
     get player() { return player; },
     get me() { return carriers[player]; },
     get time() { return time; },
+    get dogTime() { return time; },
+    get calm() { return time < calmTill; },
+    isSafe: () => false,
   };
 }

@@ -27,6 +27,8 @@ A Christmas 2026 present for Susie, Steve, Lucie, Sophie and Alex. Stray cats ha
   - Special cats live at one sight each (Pirate Cat at the castle, Surfer Cat at Gylly and so on). Only the player can rescue them, and each comes back two minutes after rescue.
   - Santa Paws can turn up anywhere after two and a half minutes.
 - Filling the album shows the ending message. Play carries on after.
+- Dogs (`js/dogs.js`): seven friendly ones stroll in parks, by beaches and on The Moor. Walk within 2.2 m of one while leading cats and the cats bolt to places 4 to 10 m away, for anyone to pick up again. The dog looks at you and barks from 12 m, so there's fair warning, it never chases, there's always room to go round, none is near the HQ, and after a fright all dogs ignore you for 12 seconds. Someone taking no notice gets caught about once in nine minutes (a test keeps it between rare and annoying). They show on the map as brown paw prints. Only players are bothered by them, not the family walking about on their own.
+- Where a dog is depends only on the clock, so phones and server agree without messages. Walks and bolt-holes are in `js/dogs-data.js`, made by `npm run spots`.
 - No way to lose. No timer.
 - Progress (rescued count, who found what, album) is saved in the browser under `falmouthCats.v1`.
 
@@ -37,12 +39,13 @@ Opened with the family link (`…/falmouth-cats/#k=<code>`), all five play in on
 - Pick who you are on the title screen. It shows who is out now and everyone's running total. A character in use can only be taken over on purpose ("Carry on here").
 - Characters nobody is playing wait outside the HQ, collect nothing and aren't on the map. So a total only ever counts cats a real person found. A cat counts when it reaches the HQ, for whoever found it.
 - The album, the cats and the totals are shared and kept on the server. There is no "Start over" in the shared town.
-- Give your cats to someone near with the button or G. Bumping into people does nothing, or two players would swap cats for ever.
+- Give your cats to someone near with the button or G.
+- Walk into someone to pinch a cat: the last one in their line, one at a time, and it then counts for you. To keep it fair, neither of you can pinch or be pinched from for 5 seconds after (a coloured ring shows who is safe), the same after giving, never within 14 m of the HQ door, and never from someone who has lost the connection. Standing still never pinches.
 - Tap a face (or 1 to 5) to hear where they are. Tap your own to change who you are.
 - 16 ordinary cats wait with one player, 32 with five. The first to ask for a cat gets it.
 - If your line drops, your character and cats are kept for 3 minutes, then the cats wait where you were (special cats go home to their sight).
 - Code: `server/room.js` is the rules (no networking, time passed in, nothing on a timer: `tick()` catches up); `server/hub.js` is the messages; `server/worker.js` is the Cloudflare Durable Object round them. On the phone, `js/netgame.js` has the same shape as `makeRescue()`, so `main.js` draws either; `rescue.town` says which. `js/proto.js` holds the version of the messages: bump `PROTO` when they change. `js/town-link.js` has the server address and the family code.
-- Cats appear at the places in `server/spots.js`. **Run `npm run spots` after changing the map or anything solid** (a test fails if a spot is now blocked), then deploy the server.
+- Cats appear at the places in `server/spots.js`. **Run `npm run spots` after changing the map or anything solid** (it does the dogs' walks too) (a test fails if a spot is now blocked), then deploy the server.
 - Free plan: phones send where they are 4 times a second, only while moving. Five people walking non-stop is about 70,000 messages an hour, which Cloudflare counts as about 3,500 of the 100,000 requests a day, if its 20-to-1 rule covers the free plan (its pricing page doesn't say outright).
 - Which game am I in? Nothing may leave you guessing. Cut off for over 1.5 s while playing: a yellow "You're disconnected" card with "Try now" (`lineCheck` in `js/main.js`), and everyone else is told who dropped out and who is back. Without the family link the title says "One-player game". A copy served from a computer on the Wi-Fi has its own town, so it wears a "Test copy" label. After a reset the old town hangs up on anyone still in it (`moveOn` in `server/worker.js`) and they rejoin the new one.
 
