@@ -5,7 +5,7 @@
   "workers_dev": true,
   // Change TOWN_NAME and deploy to start a brand new town with every total at
   // zero. The old town is kept: change the name back to return to it.
-  "vars": { "TOWN_NAME": "falmouth-family-2" },
+  "vars": { "TOWN_NAME": "falmouth-family-3" },
   "durable_objects": { "bindings": [{ "name": "TOWN", "class_name": "Town" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Town"] }]
 }
